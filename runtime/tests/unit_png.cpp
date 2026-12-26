@@ -1,4 +1,6 @@
 // Test de PngVersIco : en-tête .ico correct autour du PNG, refus d'un fichier qui n'est pas un PNG ou trop grand.
+#include <algorithm>
+#include <iterator>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
@@ -57,6 +59,19 @@ int main(int argc, char** argv) {
         uint32_t w = 0, h = 0;
         VERIF(!ChargerPoliceMessages("unit_png_faux.xzp") && !ChargerPoliceMessages("absente.xzp"));
         VERIF(TexteRgba("A", 1, &w, &h).size() == 13 * 16 * 4);
+    }
+    if (argc > 1) {   // police du jeu modifiée d'un octet (paquet trafiqué) : refusée
+        std::ifstream f(argv[1], std::ios::binary);
+        std::vector<char> xzp((std::istreambuf_iterator<char>(f)), {});
+        const char nom[] = "\0x\0a\0r\0i\0a\0l\0u\0n\0i\0.\0t\0t\0f";
+        const auto i = std::search(xzp.begin(), xzp.end(), nom, nom + sizeof nom - 1);
+        VERIF(i != xzp.end());
+        const auto be = [&](size_t p) { return uint32_t(uint8_t(xzp[p])) << 24 | uint32_t(uint8_t(xzp[p + 1])) << 16 | uint32_t(uint8_t(xzp[p + 2])) << 8 | uint8_t(xzp[p + 3]); };
+        const size_t entree = size_t(i - xzp.begin()) - 12 - 9;   // « Fonts\\ » avant le nom, puis taille, position, longueur
+        xzp[22 + be(16) + be(entree + 4) + 5000] ^= 1;
+        std::ofstream("unit_png_modifiee.xzp", std::ios::binary).write(xzp.data(), std::streamsize(xzp.size()));
+        VERIF(!ChargerPoliceMessages("unit_png_modifiee.xzp"));
+        std::remove("unit_png_modifiee.xzp");
     }
     if (argc > 1) {   // archive du jeu : japonais visible
         uint32_t w = 0, h = 0;
