@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include "installer.h"
 #include "xiso.h"
 
@@ -215,6 +216,32 @@ std::vector<std::string> copiesSecours(const fs::path& data)
 }
 
 namespace {
+// Mêmes fichiers, mêmes octets (liens ignorés, comme copierArbre). Fichier illisible : différent, donc copié.
+std::vector<fs::path> fichiers(const fs::path& d)
+{
+    std::vector<fs::path> r;
+    std::error_code ec;
+    if (estLien(d) || !fs::is_directory(d, ec)) return r;
+    for (auto it = fs::recursive_directory_iterator(d); it != fs::recursive_directory_iterator(); ++it)
+    {
+        if (estLien(it->path())) it.disable_recursion_pending();
+        else if (it->is_regular_file()) r.push_back(it->path().lexically_relative(d));
+    }
+    std::sort(r.begin(), r.end());
+    return r;
+}
+bool identiques(const fs::path& a, const fs::path& b)
+{
+    const std::vector<fs::path> l = fichiers(a);
+    if (l != fichiers(b)) return false;
+    for (auto& f : l)
+    {
+        std::ifstream x(a / f, std::ios::binary), y(b / f, std::ios::binary);
+        if (!x || !y || fs::file_size(a / f) != fs::file_size(b / f)) return false;
+        if (!std::equal(std::istreambuf_iterator<char>(x), {}, std::istreambuf_iterator<char>(y), {})) return false;
+    }
+    return true;
+}
 std::string copier(const fs::path& data, const std::string& nomVoulu)
 {
     std::string nom = nomVoulu;
@@ -230,6 +257,9 @@ std::string copier(const fs::path& data, const std::string& nomVoulu)
     bool rien = true;
     for (const char* d : kSauvegardes) rien &= estLien(data / d) || !fs::is_directory(data / d, ec) || fs::is_empty(data / d, ec);
     if (rien) return "";
+    if (const auto l = copiesSecours(data); nomVoulu.empty() && !l.empty())   // rien de neuf : ne pas chasser une copie plus ancienne
+        if (std::all_of(std::begin(kSauvegardes), std::end(kSauvegardes),
+                        [&](const char* d) { return identiques(data / d, data / "sauvegardes-secours" / l.front() / d); })) return "";
     const fs::path s = data / "sauvegardes-secours", dst = s / nom, partiel = s / (nom + ".partiel");
     if (estLien(s)) throw Error("lien refusé : " + u8(s));
     if (!fs::exists(dst, ec))   // même seconde : copie déjà faite

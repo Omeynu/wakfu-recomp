@@ -7,6 +7,7 @@ A correction release, after a full review of the code.
 - **RecompLauncher on Windows:** Easy Setup no longer comes back after the game was set up.
 - **RecompLauncher:** Play now opens the game's own launcher first. One setting starts the game right away instead.
 - **The launcher always comes back** when the game fails to start. It could stay hidden.
+- **Save backups** are only made when a save changed, so older ones are kept longer.
 - **Sleep:** the game no longer speeds up when the PC wakes up.
 - **Sharp picture when Windows scaling is above 100 %**, and the mouse pointer is hidden over the game.
 - **Clear message** when the graphics driver stops responding, instead of a frozen picture.

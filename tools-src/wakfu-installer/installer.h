@@ -74,7 +74,7 @@ int64_t migrerPortable(const fs::path& ancien, const fs::path& data);
 // Copies de secours des sauvegardes (suppression.cpp) : content et profile de data copiés dans
 // data/sauvegardes-secours/<nom>/ (nom : AAAA-MM-JJ_HH-MM-SS, date locale), liens non suivis ; puis seules les 5 copies
 // les plus récentes sont gardées (seuls les dossiers à ce format, dans sauvegardes-secours, sont supprimés).
-// Renvoie le nom de la copie, vide s'il n'y a rien à copier ; Error si la copie échoue (rien n'est alors supprimé).
+// Renvoie le nom de la copie, vide s'il n'y a rien à copier (ou rien de changé depuis la dernière, sans `nom`) ; Error si la copie échoue (rien n'est alors supprimé).
 std::string copieSecours(const fs::path& data, const std::string& nom = "");
 std::vector<std::string> copiesSecours(const fs::path& data);   // noms, la plus récente d'abord
 // Restauration : copie de secours de l'état actuel, puis fichiers de la copie `nom` remis dans data (fichiers

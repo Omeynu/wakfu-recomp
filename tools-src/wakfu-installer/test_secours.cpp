@@ -87,6 +87,16 @@ int main(int argc, char** argv)
     VERIFIE(lire(data / "sauvegardes-secours" / "a-moi" / "garde.txt") == "x");
     VERIFIE(lire(data / "sauvegardes-secours" / "2026-01-09_00-00-00.zip") == "pas un dossier");
 
+    // Au lancement : pas de copie si rien n'a changé depuis la dernière (sinon les anciennes seraient chassées pour rien)
+    VERIFIE(copieSecours(data, "2098-01-01_00-00-00") == "2098-01-01_00-00-00");
+    c = copiesSecours(data);
+    VERIFIE(copieSecours(data).empty() && copiesSecours(data) == c);
+    std::ofstream(data / "content" / "Single-Initiate" / "savegame.txt") << "partie 4";   // même taille
+    VERIFIE(!copieSecours(data).empty());
+    copieSecours(data, "2099-01-01_00-00-00");
+    fs::remove(data / "content" / "nouveau.txt");
+    VERIFIE(!copieSecours(data).empty());
+
     if (g_echecs) return 1;
     std::printf("test_secours : OK\n");
     return 0;
