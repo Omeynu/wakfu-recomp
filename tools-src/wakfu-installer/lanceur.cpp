@@ -45,18 +45,19 @@ namespace {
 namespace cfg = wk::config;
 using Clock = std::chrono::steady_clock;
 
-// ---- Thème : tons d'automne d'Islands of Wakfu ----
+// ---- Thème : parchemin et pierre des menus du jeu, rouge de l'héroïne, turquoise du dragon ----
 ImVec4 rgb(uint32_t c, float a = 1.0f) { return ImVec4(((c >> 16) & 255) / 255.0f, ((c >> 8) & 255) / 255.0f, (c & 255) / 255.0f, a); }
 ImU32 u32(uint32_t c, float a = 1.0f) { return ImGui::ColorConvertFloat4ToU32(rgb(c, a)); }
-constexpr uint32_t kFondHaut = 0x3A2416, kFondBas = 0x120B07, kCarte = 0x24170F, kBord = 0x6B4527, kOrange = 0xE8892B,
-                   kOrangeClair = 0xF4A04A, kOrangeFonce = 0xC66D1C, kSecondaire = 0x3E2a1b, kSecondaireClair = 0x543a25,
-                   kTexte = 0xF7EBDD, kTexteDoux = 0xC9AF94, kVert = 0x9BCB6E, kRouge = 0xEE6A50, kJaune = 0xF0C15A,
-                   kChamp = 0x1A100A;
+constexpr uint32_t kFondHaut = 0x23555C, kFondBas = 0x0F2A31, kCarte = 0xF1E7C3, kCarteBas = 0xE6D8AA, kBord = 0xA39E76, kPierre = 0xC9C295,
+                   kPierreOmbre = 0x5F5B40, kPrincipal = 0x9B2231, kPrincipalClair = 0xB32B3C, kPrincipalFonce = 0x7A1825,
+                   kSurPrincipal = 0xFFF6DC, kSecondaire = 0xF9EFCD, kSecondaireClair = 0xFFFAE6, kTexte = 0x33241A,
+                   kTexteDoux = 0x65503A, kVert = 0x3F7A2C, kRouge = 0xB02A1E, kJaune = 0x86560A, kChamp = 0xD3C393,
+                   kChoisi = 0xFFF8DE, kFocus = 0x1F8F86, kLigne = 0xCDBD87, kVertClair = 0xA9D67C;
 
 float g_s = 1.0f;                // échelle de l'affichage (DPI)
 float S(float v) { return v * g_s; }
-ImFont *g_regular = nullptr, *g_semibold = nullptr;
-const float kTexteTaille = 17.0f;
+ImFont *g_regular = nullptr, *g_semibold = nullptr, *g_titre = nullptr;
+const float kTexteTaille = 18.0f;
 
 void police(ImFont* f, float taille) { ImGui::PushFont(f, taille); }
 void finPolice() { ImGui::PopFont(); }
@@ -136,9 +137,9 @@ FILE* ouvrirJournal(const fs::path& p)
 #endif
 }
 
-// ---- Ressources : police Inter (Windows : wakfu-installer.rc ; Linux : #embed), images du jeu (WIC ; Linux : zlib) ----
+// ---- Ressources : polices (Windows : wakfu-installer.rc ; Linux : #embed), images du jeu (WIC ; Linux : zlib) ----
 #ifdef _WIN32
-ImFont* policeRessource(const wchar_t* nom)
+ImFont* policeRessource(const wchar_t* nom, bool ajout = false)   // ajout : caractères absents de la police précédente
 {
     HRSRC r = FindResourceW(nullptr, nom, MAKEINTRESOURCEW(10) /* RT_RCDATA */);
     HGLOBAL h = r ? LoadResource(nullptr, r) : nullptr;
@@ -147,20 +148,28 @@ ImFont* policeRessource(const wchar_t* nom)
     ImFontConfig c;
     c.FontDataOwnedByAtlas = false;   // données de la ressource : ni copiées ni libérées
     c.OversampleH = 2;
+    c.MergeMode = ajout;
     return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(p, int(SizeofResource(nullptr, r)), kTexteTaille, &c);
 }
 #else
-const unsigned char kInterRegular[] = {
-#embed "Inter-Regular.ttf"
+const unsigned char kPoliceTexte[] = {
+#embed "AlegreyaSans-Medium.ttf"
 };
-const unsigned char kInterSemiBold[] = {
-#embed "Inter-SemiBold.ttf"
+const unsigned char kPoliceGras[] = {
+#embed "AlegreyaSans-Bold.ttf"
 };
-ImFont* policeRessource(const unsigned char* p, size_t n)
+const unsigned char kPoliceTitre[] = {
+#embed "Almendra-Bold.ttf"
+};
+const unsigned char kPoliceJaponais[] = {
+#embed "NotoSansJP-lanceur.ttf"
+};
+ImFont* policeRessource(const unsigned char* p, size_t n, bool ajout = false)
 {
     ImFontConfig c;
     c.FontDataOwnedByAtlas = false;   // données du programme : ni copiées ni libérées
     c.OversampleH = 2;
+    c.MergeMode = ajout;
     return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(p), int(n), kTexteTaille, &c);
 }
 #endif
@@ -265,13 +274,17 @@ Image chargerImage(SDL_Renderer* ren, const fs::path& p)
 // ---- Petits éléments d'interface ----
 bool bouton(const char* label, bool primaire, ImVec2 taille = ImVec2(0, 0), bool actif = true)
 {
-    ImGui::PushStyleColor(ImGuiCol_Button, rgb(primaire ? kOrange : kSecondaire));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, rgb(primaire ? kOrangeClair : kSecondaireClair));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, rgb(primaire ? kOrangeFonce : kSecondaire));
-    ImGui::PushStyleColor(ImGuiCol_Text, rgb(primaire ? 0x2A1406 : kTexte));
+    ImGui::PushStyleColor(ImGuiCol_Button, rgb(primaire ? kPrincipal : kSecondaire));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, rgb(primaire ? kPrincipalClair : kSecondaireClair));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, rgb(primaire ? kPrincipalFonce : kSecondaire));
+    ImGui::PushStyleColor(ImGuiCol_Text, rgb(primaire ? kSurPrincipal : kTexte));
     police(g_semibold, kTexteTaille);
     if (!actif) ImGui::BeginDisabled();
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, primaire ? 0.0f : S(2));
+    ImGui::PushStyleColor(ImGuiCol_Border, rgb(kBord));
     bool r = ImGui::Button(label, taille);
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
     if (!actif) ImGui::EndDisabled();
     finPolice();
     ImGui::PopStyleColor(4);
@@ -286,10 +299,12 @@ float largeurBouton(const char* label)
     return w;
 }
 
-void titre(const char* t, float taille = 30.0f)
+void titre(const char* t, float taille = 34.0f)
 {
-    police(g_semibold, taille);
+    police(g_titre, taille);
+    ImGui::PushStyleColor(ImGuiCol_Text, rgb(kPrincipalFonce));
     ImGui::TextUnformatted(t);
+    ImGui::PopStyleColor();
     finPolice();
 }
 
@@ -326,38 +341,38 @@ void icone(Icone i, int numero = 0)
     case Icone::Ok:
         dl->AddCircleFilled(c, r, u32(kVert));
         dl->AddPolyline(std::vector<ImVec2>{ { c.x - r * 0.45f, c.y + r * 0.02f }, { c.x - r * 0.1f, c.y + r * 0.38f }, { c.x + r * 0.48f, c.y - r * 0.34f } }.data(),
-                        3, u32(0x1E2A14), 0, S(2.4f));
+                        3, u32(kSurPrincipal), 0, S(2.4f));
         break;
     case Icone::Erreur:
         dl->AddCircleFilled(c, r, u32(kRouge));
-        dl->AddLine({ c.x - r * 0.38f, c.y - r * 0.38f }, { c.x + r * 0.38f, c.y + r * 0.38f }, u32(0x2A0E08), S(2.4f));
-        dl->AddLine({ c.x + r * 0.38f, c.y - r * 0.38f }, { c.x - r * 0.38f, c.y + r * 0.38f }, u32(0x2A0E08), S(2.4f));
+        dl->AddLine({ c.x - r * 0.38f, c.y - r * 0.38f }, { c.x + r * 0.38f, c.y + r * 0.38f }, u32(kSurPrincipal), S(2.4f));
+        dl->AddLine({ c.x + r * 0.38f, c.y - r * 0.38f }, { c.x - r * 0.38f, c.y + r * 0.38f }, u32(kSurPrincipal), S(2.4f));
         break;
     case Icone::Attention:
         dl->AddCircleFilled(c, r, u32(kJaune));
-        dl->AddLine({ c.x, c.y - r * 0.5f }, { c.x, c.y + r * 0.12f }, u32(0x2A1C06), S(2.4f));
-        dl->AddCircleFilled({ c.x, c.y + r * 0.45f }, S(1.6f), u32(0x2A1C06));
+        dl->AddLine({ c.x, c.y - r * 0.5f }, { c.x, c.y + r * 0.12f }, u32(kSurPrincipal), S(2.4f));
+        dl->AddCircleFilled({ c.x, c.y + r * 0.45f }, S(1.6f), u32(kSurPrincipal));
         break;
     case Icone::Attente:
         dl->AddCircle(c, r - S(1), u32(kTexteDoux, 0.5f), 0, S(2));
         break;
     case Icone::EnCours:
     {
-        dl->AddCircle(c, r - S(1), u32(kOrange, 0.25f), 0, S(2.5f));
+        dl->AddCircle(c, r - S(1), u32(kPrincipal, 0.25f), 0, S(2.5f));
         float a = float(ImGui::GetTime()) * 5.0f;
         dl->PathArcTo(c, r - S(1), a, a + 2.0f, 16);
-        dl->PathStroke(u32(kOrange), 0, S(2.5f));
+        dl->PathStroke(u32(kPrincipal), 0, S(2.5f));
         break;
     }
     case Icone::Numero:
     {
-        dl->AddCircleFilled(c, r, u32(kOrange, 0.18f));
-        dl->AddCircle(c, r, u32(kOrange), 0, S(1.5f));
+        dl->AddCircleFilled(c, r, u32(kPrincipal, 0.18f));
+        dl->AddCircle(c, r, u32(kPrincipal), 0, S(1.5f));
         char b[4];
         std::snprintf(b, sizeof b, "%d", numero);
         police(g_semibold, 14);
         ImVec2 ts = ImGui::CalcTextSize(b);
-        dl->AddText({ c.x - ts.x * 0.5f, c.y - ts.y * 0.5f }, u32(kOrangeClair), b);
+        dl->AddText({ c.x - ts.x * 0.5f, c.y - ts.y * 0.5f }, u32(kPrincipalClair), b);
         finPolice();
         break;
     }
@@ -376,34 +391,61 @@ void barre(float frac, float hauteur)
     if (frac >= 0)
     {
         float x = std::max(h, w * std::min(frac, 1.0f));
-        dl->AddRectFilled(p, { p.x + x, p.y + h }, u32(kOrange), r);
+        dl->AddRectFilled(p, { p.x + x, p.y + h }, u32(kPrincipal), r);
     }
     else
     {
         float t = std::fmod(float(ImGui::GetTime()) * 0.6f, 1.0f), seg = w * 0.28f;
         float x0 = p.x + (w + seg) * t - seg;
         dl->PushClipRect(p, { p.x + w, p.y + h }, true);
-        dl->AddRectFilled({ std::max(x0, p.x), p.y }, { std::min(x0 + seg, p.x + w), p.y + h }, u32(kOrange), r);
+        dl->AddRectFilled({ std::max(x0, p.x), p.y }, { std::min(x0 + seg, p.x + w), p.y + h }, u32(kPrincipal), r);
         dl->PopClipRect();
     }
     ImGui::Dummy(ImVec2(w, h));
 }
 
-bool debutCarte(const char* id, ImVec2 pos, ImVec2 taille, uint32_t fond = kCarte, float alpha = 0.93f)
+// Panneau de parchemin aux coins coupés, cerclé de pierre (dessiné ici : aucune image du jeu)
+void cadrePierre(ImDrawList* dl, ImVec2 a, ImVec2 b)
+{
+    const float c = S(22);
+    const ImVec2 p[] = { { a.x + c, a.y }, { b.x - c, a.y }, { b.x, a.y + c }, { b.x, b.y - c }, { b.x - c, b.y }, { a.x + c, b.y }, { a.x, b.y - c }, { a.x, a.y + c } };
+    dl->AddConvexPolyFilled(p, 8, u32(kCarte));
+    dl->AddRectFilledMultiColor({ a.x + S(4), a.y + c }, { b.x - S(4), b.y - c }, u32(kCarte), u32(kCarte), u32(kCarteBas), u32(kCarteBas));
+    const ImVec2 bas[] = { { a.x, b.y - c }, { b.x, b.y - c }, { b.x - c, b.y }, { a.x + c, b.y } };
+    dl->AddConvexPolyFilled(bas, 4, u32(kCarteBas));
+    dl->AddPolyline(p, 8, u32(kPierreOmbre), ImDrawFlags_Closed, S(13));
+    dl->AddPolyline(p, 8, u32(kBord), ImDrawFlags_Closed, S(8));
+    auto bloc = [&](float x, float y, float angle, float l, float e) {   // pierre taillée, éclairée par le haut
+        const float co = std::cos(angle), si = std::sin(angle);
+        auto q = [&](float u, float v) { return ImVec2(x + u * co - v * si, y + u * si + v * co); };
+        l *= g_s * 0.5f, e *= g_s * 0.5f;
+        const ImVec2 r[] = { q(-l, -e), q(l, -e), q(l, e), q(-l, e) };
+        dl->AddConvexPolyFilled(r, 4, u32(kPierre));
+        dl->AddPolyline(r, 4, u32(kPierreOmbre), ImDrawFlags_Closed, S(2.5f));
+        dl->AddLine(q(-l + S(6), -e + S(4)), q(l * 0.1f, -e + S(4)), u32(0xE8E2BD), S(2.5f));
+    };
+    const float w = b.x - a.x, h = b.y - a.y, d = 0.7854f, m = c * 0.5f;
+    bloc(a.x + m, a.y + m, -d, 40, 20), bloc(b.x - m, a.y + m, d, 40, 20), bloc(b.x - m, b.y - m, -d, 40, 20), bloc(a.x + m, b.y - m, d, 40, 20);
+    bloc(a.x + w * 0.68f, a.y, 0, 34, 17), bloc(a.x + w * 0.68f + S(36), a.y, 0.03f, 26, 16), bloc(a.x + w * 0.22f, b.y, 0, 34, 17);
+    bloc(a.x, a.y + h * 0.6f, 2 * d, 34, 17), bloc(b.x, a.y + h * 0.34f, 2 * d, 34, 17), bloc(b.x, a.y + h * 0.34f + S(34), 2 * d, 24, 16);
+}
+
+bool debutCarte(const char* id, ImVec2 pos, ImVec2 taille)
 {
     ImGui::SetCursorPos(pos);
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, rgb(fond, alpha));
-    ImGui::PushStyleColor(ImGuiCol_Border, rgb(kBord, 0.55f));
+    const ImVec2 a = ImGui::GetCursorScreenPos();
+    cadrePierre(ImGui::GetWindowDrawList(), a, { a.x + taille.x, a.y + taille.y });
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, rgb(kCarte, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(S(40), S(34)));
-    bool r = ImGui::BeginChild(id, taille, ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
+    bool r = ImGui::BeginChild(id, taille, ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar);
     ImGui::PopStyleVar();
-    ImGui::PopStyleColor(2);
+    ImGui::PopStyleColor();
     return r;
 }
 void finCarte() { ImGui::EndChild(); }
 
 // ---- Application ----
-enum class Ecran { Accueil, Choix, Verification, Progression, Reglages, Jouer, Fatale, Anciennes, Desinstaller, Desinstalle };
+enum class Ecran { Accueil, Choix, Verification, Progression, Reglages, Jouer, Installation, Fatale, Anciennes, Desinstaller, Desinstalle };
 enum class Job { Aucun, Verification, Construction, Suppression };
 
 struct Fichier { fs::path p; bool ok = false; std::string erreur; };
@@ -426,6 +468,12 @@ const Commande kBoutons[] = {
     { "haut", T_CmdHaut, "dpup" }, { "bas", T_CmdBas, "dpdown" }, { "gauche", T_CmdGauche, "dpleft" }, { "droite", T_CmdDroite, "dpright" },
 };
 
+std::string nomBouton(const std::string& physique)   // nom affiché d'un bouton physique ; guide, palettes : nom SDL
+{
+    for (const Commande& b : kBoutons) if (physique == b.defaut) return tr(b.texte);
+    return physique;
+}
+
 struct App
 {
     SDL_Window* win = nullptr;
@@ -446,6 +494,12 @@ struct App
     int attenteTouche = -1;          // commande en attente d'une touche (onglet Clavier)
     int attenteBouton = -1;          // bouton du jeu en attente d'un bouton de manette (onglet Manette)
     int ongletForce = -1;            // capture : onglet à afficher
+    int onglet = 0;                  // réglages
+    int ligne = 0, ligneChoisie = 0; // réglages : ligne dessinée, ligne sous la souris ou sélectionnée (panneau d'aide)
+    float ligneY = 0;
+    bool viserPremier = false;       // manette : première ligne sélectionnée au changement d'onglet
+    std::string nomLigne, aideLigne, nomChoisi, aideChoisie;
+    bool manetteActive = false;      // dernière commande venue d'une manette : aides A, B, LB, RB affichées
     Image fond, keyart;
     bool imagesChargees = false;
     bool aJour = true;               // C++ généré par cette version des outils (sinon : inviter à recompiler)
@@ -456,6 +510,7 @@ struct App
     bool confirmerRestauration = false;   // copies de secours des sauvegardes
     std::vector<std::string> copies;
     std::string copieChoisie, messageSecours;
+    int nbCopies = -1;               // -1 : à compter
     std::string fatale;
     double gb = -1;
     ImVec2 zoneMin[2], zoneMax[2];   // zones de dépôt « Jeu » et « Mise à jour » (coordonnées de la fenêtre)
@@ -568,11 +623,13 @@ struct App
         c = cfg::Config();
         garderCopie = false;
         std::ifstream f(data / "config.toml", std::ios::binary);
+        choisirLangue(cfg::LangueXbox("auto", cfg::LangueSysteme()));
         if (!f) return;
         std::stringstream ss;
         ss << f.rdbuf();
         std::vector<std::string> err;
         c = cfg::Parse(ss.str(), &err);
+        choisirLangue(cfg::LangueXbox(c.langue, cfg::LangueSysteme()));
         for (auto& e : err) journal("[config] " + e);
         garderCopie = !err.empty();   // fichier invalide : copié en .bak avant d'être réécrit aux valeurs lues
     }
@@ -767,15 +824,13 @@ struct App
     {
         ImDrawList* dl = ImGui::GetBackgroundDrawList();
         ImVec2 sz = ImGui::GetIO().DisplaySize;
-        if (fond.tex)   // image du jeu, recadrée pour couvrir la fenêtre, assombrie pour la lisibilité
+        // Illustration du jeu (copie du joueur) telle quelle à l'accueil et aux réglages ; ailleurs, fond uni
+        if (fond.tex && (ecran == Ecran::Jouer || ecran == Ecran::Reglages || ecran == Ecran::Installation))
         {
             float k = std::max(sz.x / fond.w, sz.y / fond.h), w = fond.w * k, h = fond.h * k;
-            ImVec2 p((sz.x - w) * 0.5f, (sz.y - h) * 0.5f);
-            dl->AddImage(ImTextureRef(ImTextureID(intptr_t(fond.tex))), p, { p.x + w, p.y + h });
-            dl->AddRectFilledMultiColor({ 0, 0 }, sz, u32(0x140A05, 0.80f), u32(0x140A05, 0.62f), u32(0x140A05, 0.90f), u32(0x140A05, 0.94f));
+            dl->AddImage(ImTextureRef(ImTextureID(intptr_t(fond.tex))), { 0, 0 }, { w, h });
         }
-        else   // lueur chaude en haut à droite
-            dl->AddRectFilledMultiColor({ 0, 0 }, sz, u32(kFondHaut), u32(0x6A3A18), u32(kFondBas), u32(kFondBas));
+        else dl->AddRectFilledMultiColor({ 0, 0 }, sz, u32(kFondHaut), u32(kFondHaut), u32(kFondBas), u32(kFondBas));
     }
 
     void entete()
@@ -783,12 +838,12 @@ struct App
         ImGui::SetCursorPos(ImVec2(S(40), S(30)));
         ImGui::BeginGroup();
         police(g_semibold, 15);
-        ImGui::PushStyleColor(ImGuiCol_Text, rgb(kOrangeClair));
+        ImGui::PushStyleColor(ImGuiCol_Text, rgb(kSurPrincipal));
         ImGui::TextUnformatted(tr(T_Marque));
         ImGui::PopStyleColor();
         finPolice();
         police(g_regular, 13);
-        ImGui::PushStyleColor(ImGuiCol_Text, rgb(kTexteDoux));
+        ImGui::PushStyleColor(ImGuiCol_Text, rgb(kPierre));
         ImGui::TextUnformatted(tr(T_SousMarque));
         ImGui::PopStyleColor();
         finPolice();
@@ -834,9 +889,9 @@ struct App
         return r;
     }
 
-    std::string decimale(std::string t)   // 41.7 -> 41,7 en français
+    std::string decimale(std::string t)   // 41.7 -> 41,7 (français, allemand, espagnol, italien)
     {
-        if (langueFr()) for (size_t i = 1; i + 1 < t.size(); ++i) if (t[i] == '.' && isdigit((unsigned char)t[i - 1]) && isdigit((unsigned char)t[i + 1])) t[i] = ',';
+        if (langue() != LangueEn && langue() != LangueJa) for (size_t i = 1; i + 1 < t.size(); ++i) if (t[i] == '.' && isdigit((unsigned char)t[i - 1]) && isdigit((unsigned char)t[i + 1])) t[i] = ',';
         return t;
     }
 
@@ -1095,84 +1150,151 @@ struct App
             }
         }
         // Temps restant : vitesse observée de l'étape en cours (la compilation, dernière étape longue, domine)
-        ImGui::SetCursorPosY(ImGui::GetWindowHeight() - S(34) - S(30));
+        ImGui::SetCursorPosY(ImGui::GetWindowHeight() - S(24) - S(30));
         std::string reste = tr(T_Calcul);
         if (frac > 0.02 && ecoule > 5)
         {
             double s = ecoule * (1 - frac) / frac;
             reste = s < 60 ? tr(T_TempsMoinsMin) : fmt(tr(T_TempsMin), int(std::ceil(s / 60)));
         }
-        if (e == EtCompilation || frac >= 0) texteCouleur(kOrangeClair, fmt(tr(T_TempsRestant), reste.c_str()).c_str(), g_semibold, 17);
+        if (e == EtCompilation || frac >= 0) texteCouleur(kPrincipalClair, fmt(tr(T_TempsRestant), reste.c_str()).c_str(), g_semibold, 17);
         finCarte();
     }
 
     // ---- Réglages ----
-    bool ligneReglage(const char* nom, const char* aide)
+    static constexpr float kHauteurLigne = 58, kLargeurValeur = 290;
+    float largeurLignes() { return ImGui::GetWindowWidth() - (ImGui::GetScrollMaxY() > 0 ? ImGui::GetStyle().ScrollbarSize + S(6) : 0); }
+    // Fin de la ligne précédente : choisie si son réglage est sélectionné (manette, clavier) ou sous la souris
+    void finLigne()
     {
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn();
-        police(g_regular, 16);
+        if (ligne == 0) return;
+        const ImVec2 w = ImGui::GetWindowPos();
+        const float y = w.y + ligneY - ImGui::GetScrollY(), l = largeurLignes();
+        const bool souris = !manetteActive && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect({ w.x, y }, { w.x + l, y + S(kHauteurLigne) });
+        if (souris || (ImGui::IsItemFocused() && (manetteActive || ImGui::GetIO().NavVisible)) || ligneChoisie == ligne)
+        {
+            if (souris || ImGui::IsItemFocused()) ligneChoisie = ligne;
+            if (ligneChoisie == ligne) nomChoisi = nomLigne, aideChoisie = aideLigne;
+        }
+        if (ligneChoisie != ligne)
+            ImGui::GetWindowDrawList()->AddLine({ w.x + S(18), y + S(kHauteurLigne) }, { w.x + l - S(18), y + S(kHauteurLigne) }, u32(kLigne), S(1.5f));
+        ImGui::SetCursorPosY(ligneY + S(kHauteurLigne));
+        ImGui::Dummy({ 0, 0 });   // la fenêtre s'étend jusqu'ici
+        ImGui::SetCursorPosY(ligneY + S(kHauteurLigne));
+    }
+    void ligneReglage(const char* nom, const char* aide)
+    {
+        finLigne();
+        ++ligne;
+        nomLigne = nom, aideLigne = aide ? aide : "";
+        ligneY = ImGui::GetCursorPosY();
+        const ImVec2 w = ImGui::GetWindowPos();
+        const float y = w.y + ligneY - ImGui::GetScrollY(), l = largeurLignes();
+        if (ligneChoisie == ligne)
+        {
+            const ImVec2 a(w.x + S(3), y + S(3)), b(w.x + l - S(3), y + S(kHauteurLigne - 3));
+            ImGui::GetWindowDrawList()->AddRectFilled(a, b, u32(kChoisi), S(7));
+            ImGui::GetWindowDrawList()->AddRect(a, b, u32(kFocus), S(7), 0, S(3));
+        }
+        police(g_regular, 19);
+        ImGui::SetCursorPos({ S(20), ligneY + (S(kHauteurLigne) - ImGui::GetTextLineHeight()) * 0.5f });
         ImGui::TextUnformatted(nom);
         finPolice();
-        if (aide && *aide)
-        {
-            police(g_regular, 13);
-            ImGui::PushStyleColor(ImGuiCol_Text, rgb(kTexteDoux));
-            ImGui::TextWrapped("%s", aide);
-            ImGui::PopStyleColor();
-            finPolice();
-        }
-        ImGui::TableNextColumn();
-        ImGui::SetNextItemWidth(-FLT_MIN);
-        return true;
+        ImGui::SetCursorPos({ l - S(kLargeurValeur + 16), ligneY + (S(kHauteurLigne) - ImGui::GetFrameHeight()) * 0.5f });
+        ImGui::SetNextItemWidth(S(kLargeurValeur));
+        if (viserPremier && ligne == 1) { ImGui::SetKeyboardFocusHere(); viserPremier = false; }
     }
 
+    // Valeur entre deux flèches : gauche et droite (croix, stick, clavier, clic sur une flèche) changent la valeur, A ou un
+    // clic au milieu l'ouvre. Rend -1, +1, 2 (ouvrir) ou 0.
+    int selecteur(const char* id, const char* valeur)
+    {
+        const float l = std::min(ImGui::GetContentRegionAvail().x, S(kLargeurValeur)), h = ImGui::GetFrameHeight();
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ImGui::PushStyleColor(ImGuiCol_NavCursor, rgb(kFocus, 0));   // la ligne entière est encadrée
+        const bool presse = ImGui::InvisibleButton(id, { l, h }, ImGuiButtonFlags_EnableNav);
+        ImGui::PopStyleColor();
+        const bool vise = (!manetteActive && ImGui::IsItemHovered()) || ImGui::IsItemFocused();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        police(g_semibold, 19);
+        const ImVec2 t = ImGui::CalcTextSize(valeur);
+        const float milieu = p.y + h * 0.5f;
+        dl->AddText({ p.x + l - S(34) - t.x, milieu - t.y * 0.5f }, u32(kTexte), valeur);
+        finPolice();
+        const float xg = p.x + l - S(34) - t.x - S(16), xd = p.x + l - S(18);
+        if (vise)
+        {
+            dl->AddTriangleFilled({ xg, milieu - S(9) }, { xg, milieu + S(9) }, { xg - S(13), milieu }, u32(kFocus));
+            dl->AddTriangleFilled({ xd, milieu - S(9) }, { xd, milieu + S(9) }, { xd + S(13), milieu }, u32(kFocus));
+        }
+        if (ImGui::IsItemFocused())
+        {
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickLeft) || ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) return -1;
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickRight) || ImGui::IsKeyPressed(ImGuiKey_RightArrow)) return 1;
+        }
+        if (!presse) return 0;
+        if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+        {
+            const float x = ImGui::GetIO().MousePos.x;
+            if (x >= xd - S(8)) return 1;
+            if (x <= xg + S(8) && x >= xg - S(24)) return -1;
+        }
+        return 2;
+    }
     template <class T> bool liste(const char* id, T* v, const std::vector<std::pair<T, std::string>>& choix)
     {
-        std::string cur;
-        for (auto& [k, n] : choix) if (k == *v) cur = n;
+        int k = -1;
+        for (size_t i = 0; i < choix.size(); ++i) if (choix[i].first == *v) k = int(i);
+        ImGui::PushID(id);
+        const int a = selecteur("v", k < 0 ? "" : choix[k].second.c_str());
         bool r = false;
-        if (ImGui::BeginCombo(id, cur.c_str()))
+        if ((a == 1 || a == -1) && !choix.empty())
         {
-            for (auto& [k, n] : choix)
-                if (ImGui::Selectable(n.c_str(), k == *v)) *v = k, r = true;
-            ImGui::EndCombo();
+            const int n = std::clamp(k + a, 0, int(choix.size()) - 1);
+            r = n != k;
+            *v = choix[n].first;
         }
+        if (a == 2) ImGui::OpenPopup("choix");
+        ImGui::SetNextWindowSizeConstraints({ S(kLargeurValeur), 0 }, { S(kLargeurValeur), S(330) });
+        if (ImGui::BeginPopup("choix"))
+        {
+            for (auto& [cle, nom] : choix)
+            {
+                if (ImGui::Selectable(nom.c_str(), cle == *v, 0, { 0, S(26) })) *v = cle, r = true;
+                if (cle == *v) ImGui::SetItemDefaultFocus();
+            }
+            ImGui::EndPopup();
+        }
+        ImGui::PopID();
         return r;
     }
-
-    bool debutTable()
+    void ouiNon(const char* id, bool* v)
     {
-        return ImGui::BeginTable("r", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX, ImVec2(0, 0));
-    }
-    void colonnes()
-    {
-        ImGui::TableSetupColumn("n", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-        ImGui::TableSetupColumn("v", ImGuiTableColumnFlags_WidthFixed, S(300));
+        if (selecteur(id, tr(*v ? T_Oui : T_Non))) *v = !*v;
     }
 
     void ongletAffichage()
     {
-        if (!debutTable()) return;
-        colonnes();
         ligneReglage(tr(T_Mode), tr(T_ModeAide));
         liste<std::string>("##mode", &c.mode, { { "fenetre", tr(T_ModeFenetre) }, { "plein_ecran", tr(T_ModePleinEcran) }, { "sans_bordure", tr(T_ModeSansBordure) } });
-        ligneReglage(tr(T_Ecran), tr(T_EcranAide));
+        int nb = 0;
+        SDL_DisplayID* ids = SDL_GetDisplays(&nb);
+        const int n = std::max(nb, c.screen + 1);
+        if (n > 1)
         {
+            ligneReglage(tr(T_Ecran), tr(T_EcranAide));
             std::vector<std::pair<int, std::string>> t;
-            int nb = 0;
-            SDL_DisplayID* ids = SDL_GetDisplays(&nb);
-            const int n = std::max(nb, c.screen + 1);
             for (int i = 0; i < n; ++i)
             {
                 const char* nom = i < nb ? SDL_GetDisplayName(ids[i]) : nullptr;
                 t.push_back({ i, fmt("%d : %s", i + 1, nom ? nom : "?") });
             }
-            SDL_free(ids);
             if (liste<int>("##ecran", &c.screen, t)) c.posX.reset(), c.posY.reset();   // autre écran : fenêtre centrée
         }
-        ligneReglage(tr(T_Taille), tr(T_TailleAide));
+        SDL_free(ids);
+        if (c.mode == "fenetre")
         {
+            ligneReglage(tr(T_Taille), tr(T_TailleAide));
             std::vector<std::pair<int, std::string>> t;
             const int tailles[][2] = { { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 } };
             bool connue = false;
@@ -1183,34 +1305,27 @@ struct App
             if (liste<int>("##taille", &v, t)) c.width = v / 100000, c.height = v % 100000;
         }
         ligneReglage(tr(T_Vsync), tr(T_VsyncAide));
-        ImGui::Checkbox("##vsync", &c.vsync);
-        ligneReglage(tr(T_Limite), tr(T_LimiteAide));
+        ouiNon("##vsync", &c.vsync);
+        ligneReglage(tr(T_Cadence), tr(T_CadenceAide));
         {
-            std::vector<std::pair<int, std::string>> t = { { 0, tr(T_Aucune) } };
-            const int l[] = { 30, 60, 120, 144, 165, 240 };
-            bool connue = c.fpsLimit == 0;
-            for (int x : l) connue |= x == c.fpsLimit;
-            if (!connue) t.push_back({ c.fpsLimit, fmt("%d", c.fpsLimit) });
+            std::vector<std::pair<int, std::string>> t;
+            const int l[] = { 60, 75, 100, 120, 144, 165, 180, 240, 360 };
+            bool connue = c.cadence == 0 || c.cadence == cfg::kCadenceEcran;
+            t.push_back({ cfg::kCadenceEcran, tr(T_CadenceEcran) });
+            for (int x : l) connue |= x == c.cadence;
+            if (!connue) t.push_back({ c.cadence, fmt("%d", c.cadence) });
             for (int x : l) t.push_back({ x, fmt("%d", x) });
-            liste<int>("##limite", &c.fpsLimit, t);
-        }
-        ligneReglage(tr(T_AfficherIps), tr(T_AfficherIpsAide));
-        ImGui::Checkbox("##ips", &c.showFps);
-        ligneReglage(tr(T_Gpu), tr(T_GpuAide));
-        {
-            char b[128];
-            std::snprintf(b, sizeof b, "%s", c.gpu.c_str());
-            if (ImGui::InputTextWithHint("##gpu", tr(T_GpuAuto), b, sizeof b)) c.gpu = b;
+            t.push_back({ 0, tr(T_Illimitee) });
+            liste<int>("##cadence", &c.cadence, t);
         }
         ligneReglage(tr(T_Echelle), tr(T_EchelleAide));
-        liste<int>("##echelle", &c.renderScale, { { 1, "1280x720" }, { 2, "2560x1440" }, { 3, "3840x2160" }, { 4, "5120x2880" } });
-        ImGui::EndTable();
+        liste<float>("##echelle", &c.renderScale, { { 1, "1280x720" }, { 1.5f, "1920x1080" }, { 2, "2560x1440" }, { 3, "3840x2160" }, { 4, "5120x2880" } });
+        finLigne();
+        ImGui::Dummy({ 0, 0 });
     }
 
     void ongletImage()
     {
-        if (!debutTable()) return;
-        colonnes();
         ligneReglage(tr(T_Prereglage), tr(T_PrereglageAide));
         {
             std::string p = cfg::Prereglage(c);   // déduit des réglages : tout changement à la main donne « personnalise »
@@ -1219,42 +1334,29 @@ struct App
             if (p == "personnalise") t.push_back({ p, tr(T_Personnalise) });
             if (liste<std::string>("##prereglage", &p, t)) cfg::AppliquerPrereglage(p, &c);
         }
-        ligneReglage(tr(T_Anticrenelage), tr(T_AnticrenelageAide));
-        liste<std::string>("##aa", &c.antiAliasing, { { "aucun", tr(T_AaAucun) }, { "fxaa", "FXAA" } });
         ligneReglage(tr(T_Msaa), tr(T_MsaaAide));
         liste<std::string>("##msaa", &c.msaa, { { "auto", tr(T_MsaaAuto) }, { "desactive", tr(T_Desactive) }, { "2x", "x2" }, { "4x", "x4" }, { "8x", "x8" },
             { "active", tr(T_Active) } });
-        ligneReglage(tr(T_AaTransparence), tr(T_AaTransparenceAide));
-        ImGui::Checkbox("##aatransp", &c.anticrenelageTransparence);
-        ligneReglage(tr(T_Anisotrope), tr(T_AnisotropeAide));
-        liste<int>("##aniso", &c.anisotropy, { { 1, "x1" }, { 2, "x2" }, { 4, "x4" }, { 8, "x8" }, { 16, "x16" } });
-        ligneReglage(tr(T_Ombres), tr(T_OmbresAide));
-        liste<std::string>("##ombres", &c.ombres, { { "origine", tr(T_Origine) }, { "x2", "x2" }, { "x4", "x4" } });
         ligneReglage(tr(T_Agrandissement), tr(T_AgrandissementAide));
         liste<std::string>("##agr", &c.upscale, { { "lineaire", tr(T_AgrLineaire) }, { "fsr1", "AMD FSR 1" } });
         ligneReglage(tr(T_Nettete), tr(T_NetteteAide));
         ImGui::SliderFloat("##nettete", &c.sharpness, 0.0f, 1.0f, "%.2f");
         ligneReglage(tr(T_Luminosite), tr(T_LuminositeAide));
         ImGui::SliderFloat("##lum", &c.brightness, 0.5f, 2.0f, "%.2f");
-        ligneReglage(tr(T_Gamma), tr(T_GammaAide));
-        ImGui::SliderFloat("##gamma", &c.gamma, 0.5f, 3.0f, "%.2f");
-        ligneReglage(tr(T_CouleurXbox), tr(T_CouleurXboxAide));
-        ImGui::Checkbox("##xbox", &c.xboxColor);
         ligneReglage(tr(T_Daltonisme), tr(T_DaltonismeAide));
         liste<std::string>("##dalton", &c.daltonisme, { { "aucun", tr(T_AaAucun) }, { "protanopie", tr(T_Protanopie) },
             { "deuteranopie", tr(T_Deuteranopie) }, { "tritanopie", tr(T_Tritanopie) } });
-        ImGui::EndTable();
+        finLigne();
+        ImGui::Dummy({ 0, 0 });
     }
 
     void ongletSon()
     {
-        if (!debutTable()) return;
-        colonnes();
         ligneReglage(tr(T_Volume), tr(T_VolumeAide));
         int v = int(std::lround(c.volume * 100));
         if (ImGui::SliderInt("##vol", &v, 0, 100, "%d %%")) c.volume = v / 100.0f;
         ligneReglage(tr(T_CouperFocus), tr(T_CouperFocusAide));
-        ImGui::Checkbox("##focus", &c.muteUnfocused);
+        ouiNon("##focus", &c.muteUnfocused);
         ligneReglage(tr(T_Vibrations), tr(T_VibrationsAide));
         {
             int vib = int(std::lround(c.vibration * 100));
@@ -1265,8 +1367,6 @@ struct App
             int z = int(std::lround(c.deadZone * 100));
             if (ImGui::SliderInt("##zone", &z, 0, 50, "%d %%")) c.deadZone = z / 100.0f;
         }
-        ligneReglage(tr(T_ArrierePlan), tr(T_ArrierePlanAide));
-        ImGui::Checkbox("##fond", &c.backgroundInput);
         for (int j = 0; j < 2; ++j) {
             ligneReglage(tr(j ? T_Joueur2 : T_Joueur1), tr(T_JoueursAide));
             std::vector<std::pair<std::string, std::string>> t;
@@ -1279,27 +1379,17 @@ struct App
         ligneReglage(tr(T_Icones), tr(T_IconesAide));
         liste<std::string>("##icones", &c.icones, { { "auto", tr(T_IconesAuto) }, { "xbox", "Xbox" }, { "playstation", "PlayStation" } });
         ligneReglage(tr(T_PasserLogos), tr(T_PasserLogosAide));
-        ImGui::Checkbox("##logos", &c.skipLogos);
-        ligneReglage(tr(T_ToucheCapture), tr(T_ToucheCaptureAide));
-        {
-            std::vector<std::pair<std::string, std::string>> t;
-            for (int i = 1; i <= 12; ++i) t.push_back({ fmt("F%d", i), fmt("F%d", i) });
-            t.push_back({ "PrintScreen", "PrintScreen" });
-            bool connue = false;
-            for (auto& x : t) connue |= x.first == c.captureKey;
-            if (!connue) t.insert(t.begin(), { c.captureKey, c.captureKey });   // touche écrite à la main dans config.toml
-            liste<std::string>("##capture", &c.captureKey, t);
-        }
+        ouiNon("##logos", &c.skipLogos);
         ligneReglage(tr(T_AfficherPerfs), tr(T_AfficherPerfsAide));
-        ImGui::Checkbox("##perfs", &c.afficherPerfs);
+        ouiNon("##perfs", &c.afficherPerfs);
         ligneReglage(tr(T_NotifSucces), tr(T_NotifSuccesAide));
-        ImGui::Checkbox("##succes", &c.notificationsSucces);
+        ouiNon("##succes", &c.notificationsSucces);
         ligneReglage(tr(T_Langue), tr(T_LangueAide));
         liste<std::string>("##langue", &c.langue, { { "auto", tr(T_LangueAuto) }, { "fr", "Français" }, { "en", "English" },
-            { "de", "Deutsch" }, { "es", "Español" }, { "it", "Italiano" }, { "ja", "Japanese" } });
-        ligneReglage(tr(T_Console), tr(T_ConsoleAide));
-        ImGui::Checkbox("##console", &c.console);
-        ImGui::EndTable();
+            { "de", "Deutsch" }, { "es", "Español" }, { "it", "Italiano" }, { "ja", "日本語" } });
+        choisirLangue(cfg::LangueXbox(c.langue, cfg::LangueSysteme()));   // lanceur : même langue, tout de suite
+        finLigne();
+        ImGui::Dummy({ 0, 0 });
     }
 
     void ongletClavier()
@@ -1330,11 +1420,12 @@ struct App
                                 : it != c.keys.end() ? it->second : fmt(tr(T_ParDefaut), cm.defaut);
                 bool perso = it != c.keys.end();
                 float wb = perso ? ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - S(4) : -FLT_MIN;
-                ImGui::PushStyleColor(ImGuiCol_Button, rgb(attenteTouche == k ? kOrangeFonce : perso ? kSecondaireClair : kChamp));
+                ImGui::PushStyleColor(ImGuiCol_Button, rgb(attenteTouche == k ? kPrincipal : perso ? kSecondaireClair : kChamp));
+                ImGui::PushStyleColor(ImGuiCol_Text, rgb(attenteTouche == k ? kSurPrincipal : kTexte));
                 police(perso ? g_semibold : g_regular, 14);
                 if (ImGui::Button(fmt("%s##k%d", lib.c_str(), k).c_str(), ImVec2(wb, 0))) attenteTouche = attenteTouche == k ? -1 : k;
                 finPolice();
-                ImGui::PopStyleColor();
+                ImGui::PopStyleColor(2);
                 if (perso)
                 {
                     ImGui::SameLine(0, S(4));
@@ -1371,15 +1462,16 @@ struct App
                 ImGui::TableNextColumn();
                 auto it = c.pad.find(cm.nom);
                 std::string lib = attenteBouton == k ? tr(T_AppuyerBouton)
-                                : it == c.pad.end() ? fmt(tr(T_ParDefaut), cm.defaut)
-                                : it->second == "aucun" ? tr(T_AucunBouton) : it->second;
+                                : it == c.pad.end() ? fmt(tr(T_ParDefaut), nomBouton(cm.defaut).c_str())
+                                : it->second == "aucun" ? tr(T_AucunBouton) : nomBouton(it->second);
                 bool perso = it != c.pad.end();
                 float wb = perso ? ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - S(4) : -FLT_MIN;
-                ImGui::PushStyleColor(ImGuiCol_Button, rgb(attenteBouton == k ? kOrangeFonce : perso ? kSecondaireClair : kChamp));
+                ImGui::PushStyleColor(ImGuiCol_Button, rgb(attenteBouton == k ? kPrincipal : perso ? kSecondaireClair : kChamp));
+                ImGui::PushStyleColor(ImGuiCol_Text, rgb(attenteBouton == k ? kSurPrincipal : kTexte));
                 police(perso ? g_semibold : g_regular, 14);
                 if (ImGui::Button(fmt("%s##m%d", lib.c_str(), k).c_str(), ImVec2(wb, 0))) attenteBouton = attenteBouton == k ? -1 : k;
                 finPolice();
-                ImGui::PopStyleColor();
+                ImGui::PopStyleColor(2);
                 if (perso)
                 {
                     ImGui::SameLine(0, S(4));
@@ -1393,52 +1485,119 @@ struct App
         if (bouton(tr(T_ReinitialiserManette), false)) { c.pad.clear(); attenteBouton = -1; }
     }
 
+    // Aide de manette : pastille du bouton puis action
+    void pastille(const char* bouton, const char* texte, uint32_t fondP, uint32_t encre = kSurPrincipal)
+    {
+        const float y = ImGui::GetCursorPosY();
+        police(g_semibold, 15);
+        const ImVec2 t = ImGui::CalcTextSize(bouton), p = ImGui::GetCursorScreenPos();
+        const float h = S(28), l = std::max(h, t.x + S(18));
+        ImGui::GetWindowDrawList()->AddRectFilled(p, { p.x + l, p.y + h }, u32(fondP), std::strlen(bouton) > 1 ? S(7) : h * 0.5f);
+        ImGui::GetWindowDrawList()->AddText({ p.x + (l - t.x) * 0.5f, p.y + (h - t.y) * 0.5f }, u32(encre), bouton);
+        finPolice();
+        ImGui::Dummy({ l, h });
+        if (!*texte) return;
+        ImGui::SameLine(0, S(8));
+        police(g_regular, 17);
+        ImGui::SetCursorPosY(y + (h - ImGui::GetTextLineHeight()) * 0.5f);
+        ImGui::PushStyleColor(ImGuiCol_Text, rgb(kTexteDoux));
+        ImGui::TextUnformatted(texte);
+        ImGui::PopStyleColor();
+        finPolice();
+        ImGui::SameLine(0, S(26));
+        ImGui::SetCursorPosY(y);
+    }
+    bool toucheManette(ImGuiKey k)   // hors fenêtre de confirmation, liste ouverte ou bouton à remapper
+    {
+        return !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) && attenteBouton < 0 && ImGui::IsKeyPressed(k, false);
+    }
+    void changerOnglet(int o)
+    {
+        onglet = (o + 5) % 5;
+        attenteTouche = attenteBouton = -1;
+        ligneChoisie = 1;
+        viserPremier = manetteActive;
+    }
+
     void ecranReglages()
     {
-        carte("reglages", 40);
-        titre(tr(T_Reglages));
-        if (finRecompilation) { ImGui::Dummy(ImVec2(0, S(2))); icone(Icone::Ok); texteCouleur(kVert, tr(T_ProgFini), nullptr, 16); }
-        if (!erreurConfig.empty()) { icone(Icone::Erreur); texteCouleur(kRouge, erreurConfig.c_str(), nullptr, 15); }
-        {   // dossier des données
-            const char* ouvrirTxt = tr(T_OuvrirDossier);
-            float wb = largeurBouton(ouvrirTxt);
-            police(g_regular, 14);
-            ImGui::AlignTextToFramePadding();
-            ImGui::PushStyleColor(ImGuiCol_Text, rgb(kTexteDoux));
-            ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x - wb - S(16));
-            ImGui::TextWrapped("%s", fmt(tr(T_Donnees), cheminWin(data).c_str()).c_str());
-            ImGui::PopTextWrapPos();
+        const ImVec2 sz = tailleFenetre();
+        const float l = S(984), h = S(616);
+        debutCarte("reglages", { (sz.x - l) * 0.5f, (sz.y - h) * 0.5f }, { l, h });
+        if (ongletForce >= 0) onglet = ongletForce;
+        if (toucheManette(ImGuiKey_GamepadL1)) changerOnglet(onglet - 1);
+        if (toucheManette(ImGuiKey_GamepadR1)) changerOnglet(onglet + 1);
+        // onglets
+        const float yOnglets = ImGui::GetCursorPosY();
+        const auto repere = [&](const char* b) {   // place gardée à la souris : les onglets ne bougent pas
+            ImGui::SetCursorPosY(yOnglets + S(8));
+            if (!manetteActive) ImGui::PushClipRect({ 0, 0 }, { 0, 0 }, true);
+            pastille(b, "", kTexte);
+            if (!manetteActive) ImGui::PopClipRect();
+        };
+        repere("LB");
+        ImGui::SameLine(0, S(12));
+        const Texte noms[] = { T_OngletAffichage, T_OngletImage, T_OngletSonManette, T_OngletClavier, T_OngletManette };
+        for (int i = 0; i < 5; ++i)
+        {
+            const bool actif = onglet == i;
+            ImGui::SetCursorPosY(yOnglets);   // la pastille LB décale la ligne
+            ImGui::PushStyleColor(ImGuiCol_Button, rgb(kPrincipal, actif ? 1.0f : 0.0f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, actif ? rgb(kPrincipalClair) : rgb(kSecondaire));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, rgb(kPrincipalFonce));
+            ImGui::PushStyleColor(ImGuiCol_Text, rgb(actif ? kSurPrincipal : kTexteDoux));
+            police(g_titre, 23);
+            if (ImGui::Button(tr(noms[i]), { 0, S(44) }) && !actif) changerOnglet(i);
+            finPolice();
+            ImGui::PopStyleColor(4);
+            ImGui::SameLine(0, S(4));
+        }
+        ImGui::SameLine(0, S(12));
+        repere("RB");
+        const float haut = S(34 + 44 + 18), bas = S(34 + 44 + 16);
+        ImGui::SetCursorPosY(haut);
+        const bool lignes = onglet < 3;
+        ImGui::BeginChild(fmt("defil%d", onglet).c_str(), ImVec2(lignes ? S(590) : 0, h - haut - bas), ImGuiChildFlags_NavFlattened);
+        ligne = 0;
+        ligneChoisie = std::max(ligneChoisie, 1);
+        if (onglet == 0) ongletAffichage();
+        if (onglet == 1) ongletImage();
+        if (onglet == 2) ongletSon();
+        if (onglet == 3) ongletClavier();
+        if (onglet == 4) ongletManette();
+        ImGui::EndChild();
+        if (lignes)   // panneau d'aide du réglage choisi
+        {
+            ImGui::SetCursorPos({ S(40 + 590 + 28), haut + S(6) });
+            ImGui::BeginGroup();
+            ImGui::PushTextWrapPos(l - S(40));
+            police(g_titre, 28);
+            ImGui::PushStyleColor(ImGuiCol_Text, rgb(kPrincipalFonce));
+            ImGui::TextWrapped("%s", nomChoisi.c_str());
             ImGui::PopStyleColor();
             finPolice();
-            ImGui::SameLine(ImGui::GetContentRegionMax().x - wb);
-            if (bouton(ouvrirTxt, false)) ouvrir(data);
+            ImGui::Dummy({ 0, S(2) });
+            police(g_regular, 18);
+            ImGui::TextWrapped("%s", aideChoisie.c_str());
+            finPolice();
+            ImGui::Dummy({ 0, S(14) });
+            if (finRecompilation) { icone(Icone::Ok); texteCouleur(kVert, tr(T_ProgFini), nullptr, 16); }
+            if (!erreurConfig.empty()) { icone(Icone::Erreur); texteCouleur(kRouge, erreurConfig.c_str(), nullptr, 16); }
+            ImGui::PopTextWrapPos();
+            ImGui::EndGroup();
         }
-        ImGui::Dummy(ImVec2(0, S(4)));
-        if (ImGui::BeginTabBar("onglets"))
+        int b = 0;
+        if (manetteActive)
         {
-            const Texte noms[] = { T_OngletAffichage, T_OngletImage, T_OngletSonManette, T_OngletClavier, T_OngletManette };
-            for (int i = 0; i < 5; ++i)
-            {
-                police(g_semibold, 16);
-                bool ouvert = ImGui::BeginTabItem(tr(noms[i]), nullptr, ongletForce == i ? ImGuiTabItemFlags_SetSelected : 0);
-                finPolice();
-                if (!ouvert) continue;
-                if (i != 3) attenteTouche = -1;
-                if (i != 4) attenteBouton = -1;
-                float h = ImGui::GetWindowHeight() - ImGui::GetCursorPosY() - S(34) - S(44) - S(16);
-                ImGui::BeginChild("defil", ImVec2(0, h));
-                ImGui::Dummy(ImVec2(0, S(6)));
-                if (i == 0) ongletAffichage();
-                if (i == 1) ongletImage();
-                if (i == 2) ongletSon();
-                if (i == 3) ongletClavier();
-                if (i == 4) ongletManette();
-                ImGui::EndChild();
-                ImGui::EndTabItem();
-            }
-            ImGui::EndTabBar();
+            ImGui::SetCursorPos({ S(40), h - S(34 + 36) });
+            if (lignes) pastille("< >", tr(T_AideChanger), kTexte);
+            pastille("Y", tr(T_Defauts), kChoisi, kTexte);
+            pastille("B", tr(T_AideEnregistrer), kRouge);
+            ImGui::Dummy({ 0, 0 });
+            if (toucheManette(ImGuiKey_GamepadFaceRight)) b = 2;
+            if (toucheManette(ImGuiKey_GamepadFaceUp)) b = 3;
         }
-        int b = piedCarte(tr(T_Annuler), tr(finRecompilation ? T_Continuer : T_Enregistrer), true, tr(T_Defauts));
+        else b = piedCarte(tr(T_Annuler), tr(finRecompilation ? T_Continuer : T_Enregistrer), true, tr(T_Defauts));
         if (b == 3) c = cfg::Config();
         if (b != 0) attenteBouton = -1;
         if (b == 1) { attenteTouche = -1; chargerReglages(); erreurConfig.clear(); ecran = retourReglages; finRecompilation = false; }
@@ -1446,81 +1605,103 @@ struct App
         finCarte();
     }
 
+    // Entrée de l'accueil : titre, état dessous ; `principal` : Jouer
+    bool entree(const char* nom, const char* etat, bool principal = false)
+    {
+        const float l = S(370), h = S(principal ? 82 : 68);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ImGui::PushStyleColor(ImGuiCol_NavCursor, rgb(kFocus, 0));
+        const bool r = ImGui::InvisibleButton(nom, { l, h }, ImGuiButtonFlags_EnableNav);
+        ImGui::PopStyleColor();
+        if (principal) ImGui::SetItemDefaultFocus();
+        const bool vise = (!manetteActive && ImGui::IsItemHovered()) || (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 b(p.x + l, p.y + h);
+        if (principal) dl->AddRectFilled(p, b, u32(vise ? kPrincipalClair : kPrincipal), S(7));
+        else if (vise) dl->AddRectFilled(p, b, u32(kChoisi), S(7));
+        if (vise) dl->AddRect({ p.x - S(4), p.y - S(4) }, { b.x + S(4), b.y + S(4) }, u32(kFocus), S(10), 0, S(3));
+        police(g_titre, principal ? 42 : 29);
+        const float t = ImGui::GetTextLineHeight();
+        dl->AddText({ p.x + S(20), etat ? p.y + S(7) : p.y + (h - t) * 0.5f }, u32(principal ? kSurPrincipal : kTexte), nom);
+        finPolice();
+        if (etat)
+        {
+            police(g_regular, 16);
+            dl->AddText({ p.x + S(20), b.y - S(8) - ImGui::GetTextLineHeight() }, u32(kTexteDoux), etat);
+            finPolice();
+        }
+        ImGui::Dummy({ 0, S(principal ? 4 : 0) });
+        return r;
+    }
+    void copiesSauvegardes()
+    {
+        copies = copiesSecours(data);
+        copieChoisie = copies.empty() ? "" : copies.front();
+        nbCopies = int(copies.size());
+    }
+
     void ecranJouer()
     {
-        ImVec2 sz = tailleFenetre();
-        const float m = S(40);
-        // Illustration du jeu (copie du joueur)
-        float hA = sz.y - 2 * m, wA = keyart.tex ? hA * keyart.w / keyart.h : S(420);
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        ImVec2 a(m, m), b(m + wA, m + hA);
-        dl->AddRectFilled({ a.x + S(6), a.y + S(10) }, { b.x + S(6), b.y + S(10) }, u32(0x000000, 0.35f), S(18));   // ombre
-        if (keyart.tex) dl->AddImageRounded(ImTextureRef(ImTextureID(intptr_t(keyart.tex))), a, b, { 0, 0 }, { 1, 1 }, IM_COL32_WHITE, S(18));
-        else dl->AddRectFilledMultiColor(a, b, u32(kOrangeFonce), u32(kOrange), u32(kFondBas), u32(kFondHaut));
-        dl->AddRect(a, b, u32(kOrangeClair, 0.35f), S(18), 0, S(1.5f));
-
-        float x = b.x + S(56), w = sz.x - x - m;
-        ImGui::SetCursorPos(ImVec2(x, S(110)));
-        ImGui::BeginGroup();
-        ImGui::PushTextWrapPos(x + w);
-        police(g_semibold, 15);
-        ImGui::PushStyleColor(ImGuiCol_Text, rgb(kOrangeClair));
-        ImGui::TextUnformatted("WAKFURECOMP");
-        ImGui::PopStyleColor();
-        finPolice();
-        police(g_semibold, 52);
-        ImGui::TextUnformatted("Islands of Wakfu");
-        finPolice();
-        police(g_regular, 18);
-        ImGui::PushStyleColor(ImGuiCol_Text, rgb(kTexteDoux));
-        ImGui::TextWrapped("%s", tr(T_SousTitreJeu));
-        ImGui::PopStyleColor();
-        finPolice();
-        ImGui::Dummy(ImVec2(0, S(40)));
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, S(16));
-        ImGui::PushStyleColor(ImGuiCol_Button, rgb(kOrange));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, rgb(kOrangeClair));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, rgb(kOrangeFonce));
-        ImGui::PushStyleColor(ImGuiCol_Text, rgb(0x2A1406));
-        police(g_semibold, 28);
-        if (ImGui::Button(tr(T_Jouer), ImVec2(S(320), S(76)))) jouer();
-        finPolice();
-        ImGui::PopStyleColor(4);
-        ImGui::PopStyleVar();
-        ImGui::Dummy(ImVec2(0, S(14)));
-        float bw = (S(320) - S(12)) * 0.5f;
-        if (bouton(tr(T_Reglages), false, ImVec2(bw, S(46)))) { chargerReglages(); retourReglages = Ecran::Jouer; ecran = Ecran::Reglages; }
-        ImGui::SameLine(0, S(12));
-        if (bouton(tr(T_Recompiler), false, ImVec2(bw, S(46)))) confirmerRecompilation = true;
-        ImGui::Dummy(ImVec2(0, S(2)));
-        if (bouton(tr(T_Desinstaller), false, ImVec2(S(320), S(40)))) preparerDesinstallation();
-        ImGui::Dummy(ImVec2(0, S(2)));
-        if (bouton(tr(T_Restaurer), false, ImVec2(S(320), S(40))))
-        {
-            copies = copiesSecours(data);
-            copieChoisie = copies.empty() ? "" : copies.front();
-            if (copies.empty()) messageSecours = tr(T_AucuneCopie);
-            else confirmerRestauration = true;
-        }
-        if (!messageSecours.empty()) texteDoux(messageSecours.c_str(), 14);
-        ImGui::Dummy(ImVec2(0, S(26)));
-        if (!aJour && messageJeu.empty()) { icone(Icone::Attention); texteCouleur(kJaune, tr(T_NouvelleVersion), nullptr, 15); }
+        const ImVec2 sz = tailleFenetre();
+        const float l = S(458), h = S(596);
+        debutCarte("jouer", { sz.x - l - S(56), (sz.y - h) * 0.5f }, { l, h });
+        if (nbCopies < 0) copiesSauvegardes();
+        titre("Islands of Wakfu", 44);
+        texteDoux(tr(T_SousTitreJeu), 17);
+        ImGui::Dummy({ 0, S(22) });
+        if (entree(tr(T_Jouer), nullptr, true)) { nbCopies = -1; jouer(); }
+        const std::string cadence = c.cadence > 0 ? fmt(tr(T_EtatIps), c.cadence) : std::string(tr(c.cadence ? T_CadenceEcran : T_Illimitee));
+        const std::string etatReglages = cadence + ", " + fmt("%gp", 720 * c.renderScale);
+        if (entree(tr(T_Reglages), etatReglages.c_str())) { chargerReglages(); retourReglages = Ecran::Jouer; ecran = Ecran::Reglages; changerOnglet(0); }
+        const std::string etatCopies = !messageSecours.empty() ? messageSecours : nbCopies ? fmt(tr(nbCopies > 1 ? T_EtatCopies : T_EtatCopie), nbCopies) : std::string(tr(T_EtatSansCopie));
+        if (entree(tr(T_Sauvegardes), etatCopies.c_str())) { copiesSauvegardes(); if (!copies.empty()) confirmerRestauration = true; }
+        if (entree(tr(T_EtapeInstallation), tr(aJour ? T_EtatAJour : T_EtatARecompiler))) ecran = Ecran::Installation;
         if (!messageJeu.empty())
         {
             icone(Icone::Erreur);
-            ImGui::BeginGroup();
             texteCouleur(kRouge, messageJeu.c_str(), g_semibold, 16);
-            fs::path j = data / "journal.log";
-            std::error_code ec;
-            if (fs::exists(j, ec) && bouton(tr(T_VoirJournalJeu), false)) ouvrir(j);
-            ImGui::EndGroup();
         }
-        ImGui::PopTextWrapPos();
-        ImGui::EndGroup();
-        ImGui::SetCursorPos(ImVec2(x, sz.y - m - S(20)));
-        ImGui::PushTextWrapPos(x + w);
-        texteDoux(fmt(tr(T_Donnees), cheminWin(data).c_str()).c_str(), 13);
-        ImGui::PopTextWrapPos();
+        if (manetteActive)
+        {
+            ImGui::SetCursorPos({ S(40), h - S(34 + 30) });
+            pastille("A", tr(T_AideChoisir), kVert);
+            pastille("B", tr(T_AideQuitter), kRouge);
+            ImGui::Dummy({ 0, 0 });
+            if (toucheManette(ImGuiKey_GamepadFaceRight)) quitter = true;
+        }
+        finCarte();
+    }
+
+    void ecranInstallation()
+    {
+        const ImVec2 sz = tailleFenetre();
+        const float l = S(560), h = S(596);
+        debutCarte("installation", { sz.x - l - S(56), (sz.y - h) * 0.5f }, { l, h });
+        titre(tr(T_EtapeInstallation), 40);
+        ImGui::Dummy({ 0, S(6) });
+        icone(aJour ? Icone::Ok : Icone::Attention);
+        texteCouleur(kTexte, tr(aJour ? T_EtatAJour : T_NouvelleVersion), nullptr, 18);
+        ImGui::Dummy({ 0, S(18) });
+        const ImVec2 t(l - S(80), S(50));
+        if (bouton(tr(T_Recompiler), !aJour, t)) confirmerRecompilation = true;
+        if (ImGui::IsWindowAppearing()) ImGui::SetItemDefaultFocus();
+        if (bouton(tr(T_OuvrirDossier), false, t)) ouvrir(data);
+        std::error_code ec;
+        const fs::path j = data / "journal.log";
+        if (fs::exists(j, ec) && bouton(tr(T_VoirJournalJeu), false, t)) ouvrir(j);
+        if (bouton(tr(T_Desinstaller), false, t)) preparerDesinstallation();
+        ImGui::Dummy({ 0, S(10) });
+        texteDoux(fmt(tr(T_Donnees), cheminWin(data).c_str()).c_str(), 16);
+        if (manetteActive)
+        {
+            ImGui::SetCursorPos({ S(40), h - S(34 + 30) });
+            pastille("A", tr(T_AideChoisir), kVert);
+            pastille("B", tr(T_Retour), kRouge);
+            ImGui::Dummy({ 0, 0 });
+            if (toucheManette(ImGuiKey_GamepadFaceRight)) ecran = Ecran::Jouer;
+        }
+        else if (piedCarte(tr(T_Retour), nullptr) == 1) ecran = Ecran::Jouer;
+        finCarte();
     }
 
     // Étapes de la fenêtre (en haut à droite) : Jeu -> Installation -> Jouer
@@ -1537,7 +1718,7 @@ struct App
         for (int i = 0; i < 3; ++i)
         {
             std::string t = fmt("%d  %s", i + 1, tr(noms[i]));
-            uint32_t c = i < cur ? kVert : i == cur ? kOrangeClair : kTexteDoux;
+            uint32_t c = i < cur ? kVertClair : i == cur ? kSurPrincipal : kPierre;
             dl->AddText(ImVec2(o.x + p.x, o.y + p.y), u32(c, i > cur ? 0.6f : 1.0f), t.c_str());
             p.x += ImGui::CalcTextSize(t.c_str()).x;
             if (i < 2) dl->AddLine(ImVec2(o.x + p.x + S(10), o.y + p.y + S(9)), ImVec2(o.x + p.x + S(30), o.y + p.y + S(9)), u32(kBord), S(1.5f));
@@ -1755,7 +1936,7 @@ struct App
         ImGui::Begin("racine", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                                         ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus);
         ImGui::PopStyleVar();
-        if (ecran != Ecran::Jouer && ecran != Ecran::Reglages) entete();
+        if (ecran != Ecran::Jouer && ecran != Ecran::Reglages && ecran != Ecran::Installation) entete();
         if (ecran == Ecran::Accueil || ecran == Ecran::Choix || ecran == Ecran::Verification || ecran == Ecran::Progression) etapes();
         switch (ecran)
         {
@@ -1765,6 +1946,7 @@ struct App
         case Ecran::Progression: ecranProgression(); break;
         case Ecran::Reglages: ecranReglages(); break;
         case Ecran::Jouer: ecranJouer(); break;
+        case Ecran::Installation: ecranInstallation(); break;
         case Ecran::Fatale: ecranFatale(); break;
         case Ecran::Anciennes: ecranAnciennes(); break;
         case Ecran::Desinstaller: ecranDesinstaller(); break;
@@ -1884,7 +2066,7 @@ struct App
         for (int y = 0; y < h; ++y) std::memcpy(&px[size_t(y) * w * 4], static_cast<uint8_t*>(s->pixels) + size_t(y) * s->pitch, size_t(w) * 4);
         SDL_DestroySurface(s);
         for (size_t i = 3; i < px.size(); i += 4) px[i] = 255;
-        fs::path p = dossierCapture / ((langueFr() ? "fr-" : "en-") + nom + ".png");
+        fs::path p = dossierCapture / ((std::string(langue() == LangueFr ? "fr-" : langue() == LangueDe ? "de-" : langue() == LangueEs ? "es-" : langue() == LangueIt ? "it-" : langue() == LangueJa ? "ja-" : "en-") + nom + ".png"));
         if (!WritePng(u8(p), uint32_t(w), uint32_t(h), px)) journal("capture : écriture impossible " + u8(p));
     }
 
@@ -2078,6 +2260,8 @@ struct App
                         attenteBouton = -1;
                         continue;
                     }
+                    if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || (ev.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && std::abs(int(ev.gaxis.value)) > 16384)) manetteActive = true;
+                    if (ev.type == SDL_EVENT_MOUSE_MOTION || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_KEY_DOWN) manetteActive = false;
                     ImGui_ImplSDL3_ProcessEvent(&ev);
                     if (ev.type == SDL_EVENT_DROP_FILE && ecran == Ecran::Choix) deposer(fromU8(ev.drop.data));
                     if (ev.type == SDL_EVENT_QUIT || ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
@@ -2097,10 +2281,11 @@ struct App
             ImGui_ImplSDLRenderer3_NewFrame();
             ImGui_ImplSDL3_NewFrame();
             ImGui::NewFrame();
+            if (cap && std::getenv("WAKFURECOMP_CAPTURE_MANETTE")) manetteActive = true;   // captures avec les aides de manette
             image();
             ImGui::Render();
             SDL_SetRenderScale(ren, ImGui::GetIO().DisplayFramebufferScale.x, ImGui::GetIO().DisplayFramebufferScale.y);
-            SDL_SetRenderDrawColor(ren, 0x12, 0x0B, 0x07, 255);
+            SDL_SetRenderDrawColor(ren, 0x0F, 0x2A, 0x31, 255);
             SDL_RenderClear(ren);
             ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), ren);
             if (cap) avancerCapture();
@@ -2115,10 +2300,10 @@ struct App
 void appliquerTheme()
 {
     ImGuiStyle& st = ImGui::GetStyle();
-    st.WindowRounding = 16, st.ChildRounding = 18, st.FrameRounding = 10, st.PopupRounding = 14, st.GrabRounding = 8;
+    st.WindowRounding = 8, st.ChildRounding = 0, st.FrameRounding = 7, st.PopupRounding = 8, st.GrabRounding = 6;
     st.TabRounding = 10, st.ScrollbarRounding = 8, st.ScrollbarSize = 12, st.GrabMinSize = 14;
     st.FramePadding = ImVec2(16, 10), st.ItemSpacing = ImVec2(12, 10), st.ItemInnerSpacing = ImVec2(10, 8);
-    st.CellPadding = ImVec2(8, 9), st.WindowBorderSize = 0, st.ChildBorderSize = 1, st.PopupBorderSize = 1, st.FrameBorderSize = 0;
+    st.CellPadding = ImVec2(8, 9), st.WindowBorderSize = 0, st.ChildBorderSize = 1, st.PopupBorderSize = 3, st.FrameBorderSize = 0;
     st.TabBarBorderSize = 1;
     ImVec4* c = st.Colors;
     c[ImGuiCol_Text] = rgb(kTexte);
@@ -2126,34 +2311,34 @@ void appliquerTheme()
     c[ImGuiCol_WindowBg] = rgb(kCarte);
     c[ImGuiCol_PopupBg] = rgb(kCarte, 0.98f);
     c[ImGuiCol_ModalWindowDimBg] = rgb(0x0A0503, 0.65f);
-    c[ImGuiCol_Border] = rgb(kBord, 0.6f);
-    c[ImGuiCol_FrameBg] = rgb(0x3A281B);
-    c[ImGuiCol_FrameBgHovered] = rgb(0x4A3322);
-    c[ImGuiCol_FrameBgActive] = rgb(0x573B26);
-    c[ImGuiCol_CheckMark] = rgb(kOrange);
-    c[ImGuiCol_SliderGrab] = rgb(kOrange);
-    c[ImGuiCol_SliderGrabActive] = rgb(kOrangeClair);
+    c[ImGuiCol_Border] = rgb(kPierreOmbre);
+    c[ImGuiCol_FrameBg] = rgb(kChamp);
+    c[ImGuiCol_FrameBgHovered] = rgb(kSecondaireClair);
+    c[ImGuiCol_FrameBgActive] = rgb(kSecondaireClair);
+    c[ImGuiCol_CheckMark] = rgb(kPrincipal);
+    c[ImGuiCol_SliderGrab] = rgb(kPrincipal);
+    c[ImGuiCol_SliderGrabActive] = rgb(kPrincipalClair);
     c[ImGuiCol_Button] = rgb(kSecondaire);
     c[ImGuiCol_ButtonHovered] = rgb(kSecondaireClair);
-    c[ImGuiCol_ButtonActive] = rgb(kOrangeFonce);
-    c[ImGuiCol_Header] = rgb(kOrange, 0.30f);
-    c[ImGuiCol_HeaderHovered] = rgb(kOrange, 0.45f);
-    c[ImGuiCol_HeaderActive] = rgb(kOrange, 0.60f);
+    c[ImGuiCol_ButtonActive] = rgb(kPrincipalFonce);
+    c[ImGuiCol_Header] = rgb(kFocus, 0.22f);
+    c[ImGuiCol_HeaderHovered] = rgb(kFocus, 0.32f);
+    c[ImGuiCol_HeaderActive] = rgb(kFocus, 0.45f);
     c[ImGuiCol_Tab] = rgb(kSecondaire, 0.0f);
     c[ImGuiCol_TabHovered] = rgb(kSecondaireClair);
-    c[ImGuiCol_TabSelected] = rgb(kOrange, 0.22f);
-    c[ImGuiCol_TabSelectedOverline] = rgb(kOrange);
+    c[ImGuiCol_TabSelected] = rgb(kPrincipal, 0.22f);
+    c[ImGuiCol_TabSelectedOverline] = rgb(kPrincipal);
     c[ImGuiCol_TabDimmed] = rgb(kSecondaire, 0.0f);
-    c[ImGuiCol_TabDimmedSelected] = rgb(kOrange, 0.22f);
+    c[ImGuiCol_TabDimmedSelected] = rgb(kPrincipal, 0.22f);
     c[ImGuiCol_Separator] = rgb(kBord, 0.6f);
     c[ImGuiCol_ScrollbarBg] = rgb(0, 0);
     c[ImGuiCol_ScrollbarGrab] = rgb(kBord);
-    c[ImGuiCol_ScrollbarGrabHovered] = rgb(kOrangeFonce);
-    c[ImGuiCol_ScrollbarGrabActive] = rgb(kOrange);
+    c[ImGuiCol_ScrollbarGrabHovered] = rgb(kPrincipalFonce);
+    c[ImGuiCol_ScrollbarGrabActive] = rgb(kPrincipal);
     c[ImGuiCol_TableRowBg] = rgb(0, 0);
     c[ImGuiCol_TableRowBgAlt] = rgb(0, 0);
-    c[ImGuiCol_NavCursor] = rgb(kOrangeClair);
-    c[ImGuiCol_TextSelectedBg] = rgb(kOrange, 0.35f);
+    c[ImGuiCol_NavCursor] = rgb(kFocus);
+    c[ImGuiCol_TextSelectedBg] = rgb(kPrincipal, 0.35f);
     st.ScaleAllSizes(g_s);
     st.FontScaleDpi = g_s;
     st.FontSizeBase = kTexteTaille;
@@ -2169,12 +2354,26 @@ int erreurBoite(const std::string& m)
 
 int guiMain()
 {
-    initLangue();
+    choisirLangue(cfg::LangueXbox("auto", cfg::LangueSysteme()));
     g_suivi = &g_suiviFenetre;
 #ifdef _WIN32
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 #endif
     SDL_SetMainReady();
+#ifdef _WIN32
+    // un seul lanceur : deux installations en même temps se marcheraient dessus ; le premier revient devant
+    CreateMutexW(nullptr, FALSE, L"Local\\WakfuRecomp-lanceur");
+    if (GetLastError() == ERROR_ALREADY_EXISTS && !std::getenv("WAKFURECOMP_CAPTURE"))
+    {
+        const std::string t = tr(T_TitreFenetre);
+        if (HWND f = FindWindowW(nullptr, fs::path(reinterpret_cast<const char8_t*>(t.c_str())).c_str()))
+        {
+            if (IsIconic(f)) ShowWindow(f, SW_RESTORE);
+            SetForegroundWindow(f);
+        }
+        return 0;
+    }
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return erreurBoite(std::string("SDL_Init : ") + SDL_GetError());
     App app;
     try
@@ -2202,13 +2401,21 @@ int guiMain()
         ImGuiIO& io = ImGui::GetIO();
         io.IniFilename = nullptr;
         io.LogFilename = nullptr;
-        io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+        io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
 #ifdef _WIN32
-        g_regular = policeRessource(L"INTER_REGULAR");
-        g_semibold = policeRessource(L"INTER_SEMIBOLD");
+        g_regular = policeRessource(L"POLICE_TEXTE");
+        policeRessource(L"POLICE_JAPONAIS", true);
+        g_semibold = policeRessource(L"POLICE_GRAS");
+        policeRessource(L"POLICE_JAPONAIS", true);
+        g_titre = policeRessource(L"POLICE_TITRE");
+        policeRessource(L"POLICE_JAPONAIS", true);
 #else
-        g_regular = policeRessource(kInterRegular, sizeof kInterRegular);
-        g_semibold = policeRessource(kInterSemiBold, sizeof kInterSemiBold);
+        g_regular = policeRessource(kPoliceTexte, sizeof kPoliceTexte);
+        policeRessource(kPoliceJaponais, sizeof kPoliceJaponais, true);
+        g_semibold = policeRessource(kPoliceGras, sizeof kPoliceGras);
+        policeRessource(kPoliceJaponais, sizeof kPoliceJaponais, true);
+        g_titre = policeRessource(kPoliceTitre, sizeof kPoliceTitre);
+        policeRessource(kPoliceJaponais, sizeof kPoliceJaponais, true);
 #endif
         appliquerTheme();
         ImGui_ImplSDL3_InitForSDLRenderer(app.win, app.ren);

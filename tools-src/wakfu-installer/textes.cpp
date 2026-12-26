@@ -1,8 +1,6 @@
-// Tous les textes de la fenêtre du lanceur. %s, %d, %.1f : valeurs insérées par lanceur.cpp (même ordre en
-// français et en anglais). Les messages techniques (journal, erreurs détaillées des outils) restent en français.
+// Tous les textes de la fenêtre du lanceur : français et anglais ici, autres langues du jeu dans textes_langues.inc.
+// %s, %d, %.1f : valeurs insérées par lanceur.cpp, dans le même ordre partout (test_textes). Les messages techniques (journal, erreurs détaillées des outils) restent en français.
 #include "textes.h"
-#include <cstdlib>
-#include <cstring>
 #include <initializer_list>
 #ifdef _WIN32
 #include <windows.h>
@@ -39,9 +37,9 @@ const Entree kTextes[] = {
                     "Drag both files onto this window, or pick them with \"Browse\"." },
     { T_SlotJeu, "Jeu (Islands of Wakfu)", "Game (Islands of Wakfu)" },
     { T_SlotMaj, "Mise à jour (TU 2)", "Title update (TU 2)" },
-    { T_SlotJeuAide, "Paquet Xbox Live Arcade, image ISO/XISO ou dossier extrait",
-                     "Xbox Live Arcade package, ISO/XISO image or extracted folder" },
-    { T_SlotMajAide, "Title Update 2 : fichier TU_... ou dossier extrait", "Title Update 2: TU_... file or extracted folder" },
+    { T_SlotJeuAide, "Paquet Xbox Live Arcade",
+                     "Xbox Live Arcade package" },
+    { T_SlotMajAide, "Title Update 2 : fichier TU_...", "Title Update 2: TU_... file" },
     { T_AucunFichier, "Aucun fichier : glissez-le ici", "No file yet: drop it here" },
     { T_Parcourir, "Parcourir...", "Browse..." },
     { T_JeuDeBase, "Jeu de base", "Base game" },
@@ -51,7 +49,7 @@ const Entree kTextes[] = {
     { T_DialogueJeu, "Choisir le jeu (paquet Xbox Live Arcade)", "Choose the game (Xbox Live Arcade package)" },
     { T_DialogueMaj, "Choisir la mise à jour (Title Update 2)", "Choose the title update (Title Update 2)" },
     { T_FichierRefuse, "« %s » refusé : %s", "\"%s\" rejected: %s" },
-    { T_ErrNonStfs, "Ce n'est pas un paquet Xbox 360 (ni une image ISO/XISO).", "This is not an Xbox 360 package (nor an ISO/XISO image)." },
+    { T_ErrNonStfs, "Ce n'est pas un paquet Xbox Live.", "This is not an Xbox Live package." },
     { T_ErrAutreJeu, "Autre jeu : « %s » (titre %08X).", "Another game: \"%s\" (title %08X)." },
     { T_ErrNiJeuNiMaj, "Ce paquet ne contient ni le jeu ni sa mise à jour.", "This package contains neither the game nor its update." },
     { T_ErrIllisible, "Fichier illisible ou endommagé.", "The file is unreadable or damaged." },
@@ -123,18 +121,26 @@ const Entree kTextes[] = {
     { T_TailleAide, "En mode fenêtre seulement", "Windowed mode only" },
     { T_Vsync, "Synchronisation verticale", "Vertical sync" },
     { T_VsyncAide, "Évite les déchirures de l'image", "Prevents screen tearing" },
-    { T_Limite, "Images par seconde au plus", "Frame rate limit" },
-    { T_LimiteAide, "Réduit la chauffe et le bruit du PC", "Reduces heat and fan noise" },
-    { T_Aucune, "Aucune limite", "No limit" },
-    { T_AfficherIps, "Afficher les images par seconde", "Show frames per second" },
-    { T_AfficherIpsAide, "Dans le titre de la fenêtre", "In the window title" },
-    { T_Gpu, "Carte graphique", "Graphics card" },
-    { T_GpuAide, "Une partie de son nom (ex. RX 6700) ; vide = choix automatique", "Part of its name (e.g. RX 6700); empty = automatic" },
-    { T_GpuAuto, "automatique", "automatic" },
+    { T_Cadence, "Images par seconde", "Frame rate" },
+    { T_CadenceAide, "Le jeu garde sa vitesse. Au-delà de 60, les mouvements de la caméra et des personnages sont plus fluides. « Illimité » s'adapte à votre PC. Valeur d'origine : 60.",
+                     "The game keeps its speed. Above 60, camera and character movement is smoother. \"Unlimited\" adapts to your PC. Original value: 60." },
+    { T_Illimitee, "Illimité (selon le PC)", "Unlimited (as your PC allows)" },
+    { T_CadenceEcran, "Comme l'écran", "Match the display" },
+    { T_Oui, "Oui", "Yes" },
+    { T_Non, "Non", "No" },
+    { T_Sauvegardes, "Sauvegardes", "Saves" },
+    { T_EtatIps, "%d images par seconde", "%d frames per second" },
+    { T_EtatCopies, "%d copies de secours", "%d backup copies" },
+    { T_EtatCopie, "%d copie de secours", "%d backup copy" },
+    { T_EtatSansCopie, "Copiées à chaque lancement du jeu", "Backed up each time you play" },
+    { T_EtatAJour, "À jour", "Up to date" },
+    { T_EtatARecompiler, "Nouvelle version : à recompiler", "New version: recompile needed" },
+    { T_AideChoisir, "Choisir", "Select" },
+    { T_AideQuitter, "Quitter", "Quit" },
+    { T_AideChanger, "Changer", "Change" },
+    { T_AideEnregistrer, "Enregistrer et revenir", "Save and go back" },
     { T_Echelle, "Définition du rendu", "Render resolution" },
     { T_EchelleAide, "Plus fine = plus nette, mais plus exigeante pour la carte graphique", "Higher = sharper, but more demanding on the graphics card" },
-    { T_Anticrenelage, "Anticrénelage", "Anti-aliasing" },
-    { T_AnticrenelageAide, "Adoucit les bords en escalier", "Smooths jagged edges" },
     { T_AaAucun, "Aucun", "None" },
     { T_Msaa, "Anticrénelage MSAA", "MSAA anti-aliasing" },
     { T_MsaaAide, "Auto : x4 sur carte graphique dédiée, désactivé sur GPU intégré (plus rapide) ; x8 : bords plus lisses, plus lent",
@@ -146,26 +152,18 @@ const Entree kTextes[] = {
     { T_AgrandissementAide, "FSR 1 : plus net en 1440p ou 4K", "FSR 1: sharper at 1440p or 4K" },
     { T_AgrLineaire, "Linéaire", "Linear" },
     { T_Nettete, "Netteté", "Sharpness" },
-    { T_NetteteAide, "Renforce les détails (0 = désactivée)", "Enhances details (0 = off)" },
+    { T_NetteteAide, "Renforce les détails (0 = désactivée). FSR 1 a la sienne et remplace ce réglage.", "Enhances details (0 = off). FSR 1 has its own, which replaces this setting." },
     { T_Luminosite, "Luminosité", "Brightness" },
     { T_LuminositeAide, "1 = image d'origine", "1 = original picture" },
-    { T_Gamma, "Gamma", "Gamma" },
-    { T_GammaAide, "Plus grand : tons moyens plus clairs", "Higher: brighter mid-tones" },
-    { T_CouleurXbox, "Couleurs de la Xbox 360", "Xbox 360 colours" },
-    { T_CouleurXboxAide, "Imite la courbe de couleurs de la console", "Mimics the console's colour curve" },
     { T_Volume, "Volume général", "Master volume" },
     { T_VolumeAide, "Musique et effets : menu du jeu", "Music and effects: in-game menu" },
     { T_Vibrations, "Vibrations de la manette", "Controller vibration" },
     { T_VibrationsAide, "0 % = aucune vibration", "0% = no vibration" },
-    { T_ArrierePlan, "Manette active en arrière-plan", "Controller works in background" },
-    { T_ArrierePlanAide, "Quand la fenêtre du jeu n'est pas au premier plan", "When the game window is not in front" },
     { T_PasserLogos, "Passer les logos d'introduction", "Skip intro logos" },
     { T_PasserLogosAide, "", "" },
-    { T_Langue, "Langue du jeu", "Game language" },
-    { T_LangueAide, "Auto : langue du système (anglais si le jeu ne l'a pas)", "Auto: system language (English if the game lacks it)" },
+    { T_Langue, "Langue", "Language" },
+    { T_LangueAide, "Jeu et lanceur. Auto : langue du système (anglais si elle n'existe pas)", "Game and launcher. Auto: system language (English if unavailable)" },
     { T_LangueAuto, "Auto", "Auto" },
-    { T_Console, "Fenêtre du journal", "Log window" },
-    { T_ConsoleAide, "Sinon, journal écrit dans journal.log", "Otherwise, the log goes to journal.log" },
     { T_ClavierAide, "Cliquez sur une commande, puis appuyez sur la touche voulue.", "Click a command, then press the key you want." },
     { T_ParDefaut, "%s (par défaut)", "%s (default)" },
     { T_AppuyerTouche, "Appuyez sur une touche...", "Press a key..." },
@@ -201,7 +199,6 @@ const Entree kTextes[] = {
     { T_Donnees, "Sauvegardes et réglages : %s", "Saves and settings: %s" },
     { T_NouvelleVersion, "Nouvelle version de WakfuRecomp : recompilez le jeu pour en profiter.",
                          "New WakfuRecomp version: recompile the game to benefit from it." },
-    { T_EnCours, "Le jeu est en cours...", "The game is running..." },
     { T_ConfirmRecompTitre, "Recompiler le jeu ?", "Recompile the game?" },
     { T_ConfirmRecomp, "Le jeu sera reconstruit à partir de votre copie déjà préparée (de quelques minutes à une heure). "
                        "Vos sauvegardes et réglages sont conservés.",
@@ -263,31 +260,20 @@ const Entree kTextes[] = {
                   "Install them with your distribution's package manager, then try again." },
     { T_Installer, "Installer", "Install" },
 
-    { T_Anisotrope, "Filtrage anisotrope", "Anisotropic filtering" },
     { T_CouperFocus, "Couper le son en arrière-plan", "Mute in background" },
     { T_CouperFocusAide, "Quand la fenêtre du jeu n'est pas au premier plan", "When the game window is not in front" },
     { T_ZoneMorte, "Zone morte des sticks", "Stick dead zone" },
     { T_ZoneMorteAide, "À augmenter si le personnage bouge seul (0 = aucune)", "Raise it if the character moves on its own (0 = none)" },
-    { T_ToucheCapture, "Touche de capture d'écran", "Screenshot key" },
-    { T_ToucheCaptureAide, "Images enregistrées dans le dossier captures des données", "Pictures saved in the captures folder of the data folder" },
     { T_Ecran, "Écran", "Display" },
     { T_EcranAide, "Position et taille de la fenêtre retenues à la fermeture", "Window position and size are kept when closing" },
-    { T_Restaurer, "Restaurer une sauvegarde", "Restore a save" },
     { T_RestaurerTitre, "Restaurer une sauvegarde ?", "Restore a save?" },
     { T_RestaurerConfirm, "Les sauvegardes sont remplacées par celles de la copie choisie (faite au lancement du jeu). "
                           "Les sauvegardes actuelles sont d'abord copiées : rien n'est perdu.",
                           "Saves are replaced by those of the chosen copy (made when the game was launched). "
                           "Current saves are copied first: nothing is lost." },
     { T_RestaurerOui, "Restaurer", "Restore" },
-    { T_AucuneCopie, "Aucune copie de secours pour l'instant (une copie est faite à chaque lancement du jeu).",
-                     "No backup yet (a copy is made each time the game is launched)." },
     { T_Restauree, "Sauvegardes restaurées (copie du %s).", "Saves restored (copy of %s)." },
     { T_ErrRestauration, "Restauration impossible : %s", "Restore failed: %s" },
-    { T_AnisotropeAide, "Textures vues en biais plus nettes (x1 = image d'origine)", "Sharper textures at an angle (x1 = original picture)" },
-    { T_Ombres, "Définition des ombres", "Shadow resolution" },
-    { T_OmbresAide, "Ombres sous les personnages plus fines, en plus de la définition du rendu (coût GPU faible)",
-      "Finer shadows under characters, on top of the render resolution (small GPU cost)" },
-    { T_Origine, "Origine", "Original" },
     { T_Prereglage, "Préréglage", "Preset" },
     { T_PrereglageAide, "Remplit la définition du rendu, le MSAA, le filtrage anisotrope et les ombres. "
                         "Économie : GPU intégré ; Qualité : 2560x1440 pour carte graphique dédiée",
@@ -302,10 +288,8 @@ const Entree kTextes[] = {
     { T_JoueursAide, "Manettes dans l'ordre de branchement", "Controllers in plug-in order" },
     { T_ManetteN, "Manette %d", "Controller %d" },
     { T_AfficherPerfs, "Afficher les performances", "Show performance" },
-    { T_AfficherPerfsAide, "Images par seconde, temps GPU et CPU par image, en haut à droite", "Frames per second, GPU and CPU time per frame, top right" },
+    { T_AfficherPerfsAide, "Images par seconde, temps GPU et CPU par image, en haut à droite (en jeu : F3)", "Frames per second, GPU and CPU time per frame, top right (in game: F3)" },
     { T_NotifSucces, "Notifications de succès", "Achievement notifications" },
-    { T_AaTransparence, "Anticrénelage de la transparence", "Transparency anti-aliasing" },
-    { T_AaTransparenceAide, "Bords des feuillages et grilles lissés quand le MSAA est actif", "Smooths foliage and grid edges when MSAA is on" },
     { T_Daltonisme, "Filtre pour daltoniens", "Colour-blind filter" },
     { T_DaltonismeAide, "Couleurs corrigées pour mieux les distinguer", "Colours adjusted to tell them apart" },
     { T_Protanopie, "Protanopie (rouge)", "Protanopia (red)" },
@@ -325,26 +309,30 @@ const Entree kTextes[] = {
 };
 
 static_assert(sizeof kTextes / sizeof kTextes[0] == NbTextes, "texte manquant ou en double");
+
+struct Autres { Texte id; const char *de, *es, *it, *ja; };
+const Autres kAutres[] = {
+#define L(id, de, es, it, ja) { id, de, es, it, ja },
+#include "textes_langues.inc"
+#undef L
+};
+static_assert(sizeof kAutres / sizeof kAutres[0] == NbTextes, "traduction manquante ou en double");
+
 const char* g_table[NbTextes];
-bool g_fr = true;
+int g_langue = 1;
 
 } // namespace
 
-void initLangue()
+void choisirLangue(int xbox)
 {
-#ifdef _WIN32
-    g_fr = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_FRENCH;
-#else
-    const char* l = nullptr;
-    for (const char* v : { "LC_ALL", "LC_MESSAGES", "LANG" })
-        if ((l = std::getenv(v)) && *l) break;
-    g_fr = l && std::strncmp(l, "fr", 2) == 0;
-#endif
+    g_langue = xbox;
     for (auto& t : g_table) t = "?";
-    for (auto& e : kTextes) g_table[e.id] = g_fr ? e.fr : e.en;
+    for (auto& e : kTextes) g_table[e.id] = xbox == LangueFr ? e.fr : e.en;
+    if (xbox == LangueDe || xbox == LangueEs || xbox == LangueIt || xbox == LangueJa)
+        for (auto& e : kAutres) g_table[e.id] = xbox == LangueDe ? e.de : xbox == LangueEs ? e.es : xbox == LangueIt ? e.it : e.ja;
 }
 
-bool langueFr() { return g_fr; }
+int langue() { return g_langue; }
 const char* tr(Texte t) { return g_table[t]; }
 
 } // namespace wk

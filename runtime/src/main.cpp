@@ -9,6 +9,7 @@
 #include <vector>
 #include "kernel/xma.h"
 #include "platform.h"
+#include "png.h"
 #include "kernel/stub.h"
 #include "indirect.h"
 #include "processus.h"
@@ -80,6 +81,8 @@ int main(int argc, char** argv) {
         RotateJournals(wk::g_dataDir);
         wk::platform::DetachConsole(wk::g_dataDir + "/journal.log");
     }
+    if (!wk::ChargerPoliceMessages(wk::g_gameDir + "/Media/XUI/IslandsOfWakfu.xzp"))
+        fprintf(stderr, "[police] police du jeu illisible : messages en police simple\n");
     // RecompLauncher : Big Picture -> sans bordure pour ce lancement seulement (config.toml inchangé : la fenêtre n'est
     // mémorisée qu'en mode fenetre) ; manette notée au journal (icônes de manette : plus tard)
     if (const char* m = getenv("RECOMPLAUNCHER_MODE")) {

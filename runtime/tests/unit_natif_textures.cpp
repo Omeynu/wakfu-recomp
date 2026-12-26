@@ -10,6 +10,7 @@
 #include <vector>
 #include "../src/guest.h"
 #include "../src/natif/icones.h"
+#include "../src/natif/police.h"
 #include "../src/natif/textures.h"
 
 namespace wk { uint8_t* g_base = nullptr; }
@@ -147,6 +148,20 @@ int main() {
         DessinerIcone(4, et.data(), 50, 26, 1, 1, 48, 22);
         Attendu("L1 : hors emprise transparent", et[(25 * 50 + 25) * 4 + 3], 0);
         Attendu("L1 : fond opaque", et[(5 * 50 + 25) * 4 + 3], 255);
+    }
+    {   // atlas de lettres fin : original agrandi, lettres redessinées par-dessus, case réutilisée
+        const uint8_t un[4 * 2] = {1, 2, 3, 4, 5, 6, 7, 8};
+        uint8_t d[8 * 4];
+        NoterLettre(0x1000, {0, 0, 2, 1, std::vector<uint8_t>(8, 100)});
+        NoterLettre(0x1000, {1, 0, 2, 1, {10, 11, 12, 13, 20, 21, 22, 23}});   // recouvre la première
+        NoterLettre(0x1000, {3, 1, 2, 1, std::vector<uint8_t>(8, 99)});        // dépasse de l'atlas : ignorée
+        ComposerAtlas(0x1000, 4, 2, 2, un, d);
+        Attendu("atlas : lettre remplacée, original visible", d[0], 1);
+        Attendu("atlas : lettre fine, rangée 0", d[2], 10);
+        Attendu("atlas : lettre fine, rangée 1", d[8 + 5], 23);
+        Attendu("atlas : reste agrandi", d[3 * 8 + 7], 8);
+        OublierLettres(0x1000);
+        Attendu("atlas : détruit", AtlasAgrandi(0x1000), 0);
     }
     printf("%u cas, %u échecs : %s\n", g_cas, g_echecs, g_echecs ? "ÉCHEC" : "OK");
     return g_echecs ? 1 : 0;

@@ -65,7 +65,7 @@ std::atomic<pid_t> g_enfant{ 0 };   // groupe de processus de l'outil en cours (
 const bool g_recompLauncher = [] { const char* v = std::getenv("RECOMPLAUNCHER"); return v && std::strcmp(v, "1") == 0; }();
 // Version du code généré (XenonRecomp, config/wakfu.toml, correctifs, gen_imports) : à augmenter à la main quand il
 // change (CONTRIBUTING.md). Même version : XenonRecomp n'est pas relancé, seule la compilation est refaite.
-constexpr const char* kCodeGenere = "code-1";
+constexpr const char* kCodeGenere = "code-2";
 using Arg = fs::path::string_type;   // argument de ligne de commande (wstring sous Windows)
 fs::path exe(fs::path p) { p += kExe; return p; }
 
@@ -463,7 +463,7 @@ void verifierEntrees(const std::vector<fs::path>& inputs)
         case Paquet::Jeu: jeu = true; continue;
         case Paquet::MiseAJour: maj = true; continue;
         case Paquet::Dossier: dossier = true; continue;   // dossier quelconque : examiné par wakfu-prepare
-        case Paquet::NonStfs: cause = "ni paquet Xbox 360 (STFS), ni image ISO/XISO, ni dossier extrait"; break;
+        case Paquet::NonStfs: cause = "pas un paquet Xbox Live (STFS)"; break;
         case Paquet::AutreJeu: cause = "paquet d'un autre jeu (« " + info.nom + " », titre " + tid + ")"; break;
         case Paquet::NiJeuNiMaj: cause = "ce paquet ne contient ni le jeu ni sa mise à jour"; break;
         case Paquet::Tronque: cause = "fichier tronqué (copie incomplète)"; break;
@@ -482,7 +482,7 @@ int usage()
 {
     say("WakfuRecomp : construit Islands of Wakfu à partir de VOTRE copie du jeu (Xbox 360).\n\n"
         "usage : WakfuRecomp [--dossier <D>] [--sans-lancer] <jeu> [<mise à jour>]\n"
-        "  <jeu>, <mise à jour> : paquet XBLA (STFS) du jeu et de la Title Update 2, image ISO/XISO, dossier extrait,\n"
+        "  <jeu>, <mise à jour> : paquet XBLA (STFS) du jeu et de la Title Update 2,\n"
         "                         ou un dossier qui contient ces fichiers. Glisser-déposer sur l'exécutable fonctionne.\n"
         "  --dossier <D>  : dossier de travail (défaut %%LOCALAPPDATA%%\\WakfuRecomp, Linux ~/.local/share/wakfu-recomp ;\n"
         "                   prévoir ~3 Go libres)\n"

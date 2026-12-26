@@ -162,6 +162,9 @@ void WriteNetworkOpenInfo(uint32_t out, const Info& st) {
     St32(out + 52, 0);
 }
 
+}  // namespace
+namespace wk { void SauvegardeChargee(); }   // kernel/xam.cpp
+namespace {
 uint32_t OpenCommon(PPCContext& ctx, uint32_t handleOut, uint32_t access, uint32_t attrs, uint32_t iosb,
                     uint32_t disposition, uint32_t options) {
     const std::string path = AnsiString(Ld32(attrs + 4));
@@ -205,6 +208,8 @@ uint32_t OpenCommon(PPCContext& ctx, uint32_t handleOut, uint32_t access, uint32
     St32(handleOut, NewHandle(HandleKind::File, 0, f));
     SetIo(iosb, status, info);
     fprintf(stderr, "[fichier] ouvert %s -> %s\n", path.c_str(), t.host.c_str());
+    // Sauvegarde de partie ouverte en lecture seule : signalée à RecompLauncher
+    if (!wantsWrite && exists && Lower(path) == "save:\\savegame.txt") SauvegardeChargee();
     (void)ctx;
     return status;
 }

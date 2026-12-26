@@ -54,7 +54,7 @@
       ]
     }
   ],
-  "groups": [{ "id": "Display" }, { "id": "Sound and comfort" }, { "id": "Advanced", "advanced": true }],
+  "groups": [{ "id": "Display" }, { "id": "Sound and comfort" }],
   "settings": [
     {
       "id": "mode",
@@ -136,39 +136,32 @@
       "id": "frame_rate",
       "group": "Display",
       "label": "Frame rate",
-      "help": "The game itself always runs at 60, so its speed never changes. Above 60, in-between frames are drawn for smoother camera and character movement.",
+      "help": "The game itself always runs at 60, so its speed never changes. Above 60, in-between frames are drawn for smoother camera, characters and animations.",
       "choices": [
         { "label": "60 (original)", "set": { "video/cadence": "60" } },
+        { "label": "Match the screen", "set": { "video/cadence": "\"ecran\"" } },
+        { "label": "75", "set": { "video/cadence": "75" } },
+        { "label": "100", "set": { "video/cadence": "100" } },
         { "label": "120", "set": { "video/cadence": "120" } },
         { "label": "144", "set": { "video/cadence": "144" } },
         { "label": "165", "set": { "video/cadence": "165" } },
-        { "label": "240", "set": { "video/cadence": "240" } }
+        { "label": "180", "set": { "video/cadence": "180" } },
+        { "label": "240", "set": { "video/cadence": "240" } },
+        { "label": "360", "set": { "video/cadence": "360" } },
+        { "label": "Unlimited", "set": { "video/cadence": "0" } }
       ],
       "defaults": { "video/cadence": "60" }
     },
     {
-      "id": "fps_limit",
+      "id": "performance",
       "group": "Display",
-      "label": "Frame rate limit",
-      "help": "Caps how many frames per second are drawn.",
+      "label": "Show performance",
+      "help": "Frame rate, GPU and CPU time in the top right corner. F3 toggles it in game.",
       "choices": [
-        { "label": "None", "set": { "video/limite_images": "0" } },
-        { "label": "60", "set": { "video/limite_images": "60" } },
-        { "label": "120", "set": { "video/limite_images": "120" } },
-        { "label": "144", "set": { "video/limite_images": "144" } }
+        { "label": "Off", "set": { "confort/afficher_perfs": "false" } },
+        { "label": "On", "set": { "confort/afficher_perfs": "true" } }
       ],
-      "defaults": { "video/limite_images": "0" }
-    },
-    {
-      "id": "show_fps",
-      "group": "Display",
-      "label": "Show frame rate",
-      "help": "Frames per second in the window title.",
-      "choices": [
-        { "label": "Off", "set": { "video/afficher_images_par_seconde": "false" } },
-        { "label": "On", "set": { "video/afficher_images_par_seconde": "true" } }
-      ],
-      "defaults": { "video/afficher_images_par_seconde": "false" }
+      "defaults": { "confort/afficher_perfs": "false" }
     },
     {
       "id": "language",
@@ -268,28 +261,6 @@
         "manette/back": "back", "manette/start": "start", "manette/ls": "leftstick", "manette/rs": "rightstick",
         "manette/haut": "dpup", "manette/bas": "dpdown", "manette/gauche": "dpleft", "manette/droite": "dpright"
       }
-    },
-    {
-      "id": "background_input",
-      "group": "Advanced",
-      "label": "Controller in background",
-      "help": "Reads the controller while the window isn't in front.",
-      "choices": [
-        { "label": "Off", "set": { "entrees/entree_arriere_plan": "false" } },
-        { "label": "On", "set": { "entrees/entree_arriere_plan": "true" } }
-      ],
-      "defaults": { "entrees/entree_arriere_plan": "false" }
-    },
-    {
-      "id": "console",
-      "group": "Advanced",
-      "label": "Log window",
-      "help": "Windows: shows the game's log in a console. Off writes it to journal.log.",
-      "choices": [
-        { "label": "Off", "set": { "confort/console": "false" } },
-        { "label": "On", "set": { "confort/console": "true" } }
-      ],
-      "defaults": { "confort/console": "false" }
     }
   ],
   "actions": [

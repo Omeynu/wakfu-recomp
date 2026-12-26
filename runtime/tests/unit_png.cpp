@@ -8,7 +8,7 @@ using namespace wk;
 static int g_fail = 0;
 #define VERIF(c) do { if (!(c)) { printf("ÉCHEC ligne %d : %s\n", __LINE__, #c); g_fail++; } } while (0)
 static std::vector<uint8_t> Lire(const char* p) { std::ifstream f(p, std::ios::binary); return {std::istreambuf_iterator<char>(f), {}}; }
-int main() {
+int main(int argc, char** argv) {
     VERIF(WritePng("unit_png_64.png", 64, 64, std::vector<uint8_t>(64 * 64 * 4, 0x80)));
     VERIF(PngVersIco("unit_png_64.png", "unit_png_64.ico"));
     const auto png = Lire("unit_png_64.png"), ico = Lire("unit_png_64.ico");
@@ -48,6 +48,24 @@ int main() {
         VERIF(s[((4 + 0) * w + 4 + 12 + 3) * 4] == 255);                       // « É » ligne 0 : 00010
         const auto su = TexteRgba("Succ\xc3\xa8s d\xc3\xa9" "bloqu\xc3\xa9 : L'Elu ? Qui est qui ! (A deux, c'est mieux)", 3, &w, &h);
         VERIF(WritePng("unit_png_succes.png", w, h, su));
+    }
+    {   // archive de la police abîmée : refusée, police simple gardée
+        std::ofstream f("unit_png_faux.xzp", std::ios::binary);
+        const unsigned char t[] = {'X', 'U', 'I', 'Z', 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 0, 1, 0, 0, 4, 0, 0, 0, 0, 0, 200, 0, 'F', 0};
+        f.write(reinterpret_cast<const char*>(t), sizeof t);
+        f.close();
+        uint32_t w = 0, h = 0;
+        VERIF(!ChargerPoliceMessages("unit_png_faux.xzp") && !ChargerPoliceMessages("absente.xzp"));
+        VERIF(TexteRgba("A", 1, &w, &h).size() == 13 * 16 * 4);
+    }
+    if (argc > 1) {   // archive du jeu : japonais visible
+        uint32_t w = 0, h = 0;
+        VERIF(ChargerPoliceMessages(argv[1]));
+        const auto t = TexteRgba("60 img/s  GPU 3,41 ms   Succ\xc3\xa8s : L'\xc3\x89lu   \xe5\xae\x9f\xe7\xb8\xbe\xe3\x82\x92\xe8\xa7\xa3\xe9\x99\xa4", 3, &w, &h);
+        VERIF(WritePng("unit_png_police.png", w, h, t));
+        size_t clairs = 0;
+        for (size_t y = 0; y < h; y++) for (size_t x = w - 100; x < w; x++) clairs += t[(y * w + x) * 4] > 128;
+        VERIF(clairs > 300);
     }
     printf(g_fail ? "unit_png : %d échec(s)\n" : "unit_png : OK\n", g_fail);
     return g_fail != 0;

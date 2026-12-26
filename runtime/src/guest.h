@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <immintrin.h>
 #include "ppc_context.h"
 
 namespace wk {
@@ -18,6 +19,17 @@ inline void St8(uint32_t a, uint8_t v) { g_base[a] = v; }
 inline void St16(uint32_t a, uint16_t v) { v = __builtin_bswap16(v); memcpy(g_base + a, &v, 2); }
 inline void St32(uint32_t a, uint32_t v) { v = __builtin_bswap32(v); memcpy(g_base + a, &v, 4); }
 inline void St64(uint32_t a, uint64_t v) { v = __builtin_bswap64(v); memcpy(g_base + a, &v, 8); }
+
+// `n` mots de 32 bits recopiés de la mémoire invitée (gros-boutistes), quatre à la fois.
+inline void CopierMots(void* dst, uint32_t a, uint32_t n) {
+    const __m128i ordre = _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
+    const uint8_t* s = g_base + a;
+    auto* d = static_cast<uint8_t*>(dst);
+    uint32_t i = 0;
+    for (; i + 4 <= n; i += 4)
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(d + 4 * i), _mm_shuffle_epi8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(s + 4 * i)), ordre));
+    for (; i < n; i++) { const uint32_t v = Ld32(a + 4 * i); memcpy(d + 4 * i, &v, 4); }
+}
 
 // Chaînes invitées (ANSI et UTF-16BE) -> std::string (UTF-16 réduit à l'ASCII, '?' sinon).
 std::string ReadAnsi(uint32_t a, size_t max = 4096);

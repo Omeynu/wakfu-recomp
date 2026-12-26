@@ -1,6 +1,8 @@
 1 24 "wakfu-installer.manifest"
 // Icône originale du projet (WakfuRecomp.svg, rendu en 16 à 256 px) ; aucune image du jeu
 1 ICON "WakfuRecomp.ico"
-// Police Inter (OFL 1.1) de la fenêtre du lanceur, lue par FindResource (lanceur.cpp)
-INTER_REGULAR RCDATA "Inter-Regular.ttf"
-INTER_SEMIBOLD RCDATA "Inter-SemiBold.ttf"
+// Polices de la fenêtre du lanceur (OFL 1.1, dossier polices), lues par FindResource (lanceur.cpp)
+POLICE_TEXTE RCDATA "AlegreyaSans-Medium.ttf"
+POLICE_GRAS RCDATA "AlegreyaSans-Bold.ttf"
+POLICE_TITRE RCDATA "Almendra-Bold.ttf"
+POLICE_JAPONAIS RCDATA "NotoSansJP-lanceur.ttf"

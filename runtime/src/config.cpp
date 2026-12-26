@@ -68,26 +68,24 @@ Config Parse(const std::string& text, std::vector<std::string>* errors) {
         if (v != INT32_MIN) *out = v;
     }
     Get<bool>(t, "video", "vsync", &c.vsync, errors);
-    Get<int>(t, "video", "limite_images", &c.fpsLimit, errors, [](const int& v) { return v == 0 || (v >= 10 && v <= 1000); });
-    Get<bool>(t, "video", "afficher_images_par_seconde", &c.showFps, errors);
+    if (auto e = t.at_path("video.cadence").value_exact<std::string>(); e && *e == "ecran") c.cadence = kCadenceEcran;
+    else Get<int>(t, "video", "cadence", &c.cadence, errors, [](const int& v) { return v == 0 || (v >= 60 && v <= 960); });
     Get<std::string>(t, "video", "gpu", &c.gpu, errors);
     if (auto b = t.at_path("video.multi_echantillonnage").value_exact<bool>()) c.msaa = *b ? "auto" : "desactive";   // ancienne forme
     else Get<std::string>(t, "video", "multi_echantillonnage", &c.msaa, errors,
                      [](const std::string& v) { return v == "auto" || v == "active" || v == "desactive" || v == "2x" || v == "4x" || v == "8x"; });
     if (c.msaa == "active") c.msaa = "4x";   // ancien « active » = x4 : réécrit "4x", le choix coché dans RecompLauncher
-    Get<int>(t, "video", "echelle_rendu", &c.renderScale, errors, [](const int& v) { return v >= 1 && v <= 4; });
+    Get<float>(t, "video", "echelle_rendu", &c.renderScale, errors,
+               [](const float& v) { return v == 1 || v == 1.5f || v == 2 || v == 3 || v == 4; });
     Get<int>(t, "video", "filtrage_anisotrope", &c.anisotropy, errors,
              [](const int& v) { return v == 1 || v == 2 || v == 4 || v == 8 || v == 16; });
     Get<std::string>(t, "video", "ombres", &c.ombres, errors, [](const std::string& v) { return v == "origine" || v == "x2" || v == "x4"; });
     Get<bool>(t, "video", "anticrenelage_transparence", &c.anticrenelageTransparence, errors);
-    Get<std::string>(t, "post", "anticrenelage", &c.antiAliasing, errors,
-                     [](const std::string& v) { return v == "aucun" || v == "fxaa"; });
     Get<std::string>(t, "post", "agrandissement", &c.upscale, errors,
                      [](const std::string& v) { return v == "lineaire" || v == "fsr1"; });
     Get<float>(t, "post", "nettete", &c.sharpness, errors, [](const float& v) { return v >= 0.0f && v <= 1.0f; });
     Get<float>(t, "post", "luminosite", &c.brightness, errors, [](const float& v) { return v >= 0.5f && v <= 2.0f; });
     Get<float>(t, "post", "gamma", &c.gamma, errors, [](const float& v) { return v >= 0.5f && v <= 3.0f; });
-    Get<bool>(t, "post", "correction_couleur_xbox", &c.xboxColor, errors);
     Get<std::string>(t, "post", "daltonisme", &c.daltonisme, errors, [](const std::string& v) {
         return v == "aucun" || v == "protanopie" || v == "deuteranopie" || v == "tritanopie";
     });
@@ -117,6 +115,7 @@ Config Parse(const std::string& text, std::vector<std::string>* errors) {
     Get<bool>(t, "confort", "console", &c.console, errors);
     Get<std::string>(t, "confort", "touche_capture", &c.captureKey, errors, [](const std::string& v) { return !v.empty(); });
     Get<bool>(t, "confort", "afficher_perfs", &c.afficherPerfs, errors);
+    Get<std::string>(t, "confort", "touche_perfs", &c.perfKey, errors, [](const std::string& v) { return !v.empty(); });
     Get<bool>(t, "confort", "notifications_succes", &c.notificationsSucces, errors);
     Get<std::string>(t, "jeu", "langue", &c.langue, errors,
                      [](const std::string& v) { return v == "auto" || LangueXbox(v, "") != 0; });
@@ -162,21 +161,18 @@ std::string Serialize(const Config& c) {
                                "position_y = " << *c.posY << "\n";
     else o << "# position_x, position_y : position dans l'écran, mémorisée à la fermeture (absente : centrée)\n";
     o << "vsync = " << b(c.vsync) << "        # synchronisation verticale\n"
-         "limite_images = " << c.fpsLimit << "    # images par seconde au plus (0 = aucune limite)\n"
-         "afficher_images_par_seconde = " << b(c.showFps) << "   # dans le titre de la fenêtre\n"
+         "cadence = " << (c.cadence == kCadenceEcran ? std::string("\"ecran\"") : std::to_string(c.cadence)) << "    # images affichées par seconde : 60 (origine) à 960, \"ecran\" (sa fréquence), 0 = illimité ; au-delà de 60, images intermédiaires (vitesse du jeu inchangée)\n"
          "gpu = " << q(c.gpu) << "           # partie du nom du GPU voulu (vide = automatique : dédié, puis intégré)\n"
          "multi_echantillonnage = " << q(c.msaa) << "   # auto (x4 sur GPU dédié seulement) | 2x | 4x | 8x | desactive : MSAA des scènes qui le demandent (plafonné par le GPU)\n"
-         "echelle_rendu = " << c.renderScale << "    # définition interne : 1 = 1280x720, 2 = 2560x1440 (1 à 4)\n"
+         "echelle_rendu = " << c.renderScale << "    # définition interne : 1 = 1280x720, 1.5 = 1920x1080, 2 = 2560x1440 (ou 3, 4)\n"
          "filtrage_anisotrope = " << c.anisotropy << "   # textures : 1 (désactivé), 2, 4, 8 ou 16 (plafonné par le GPU)\n"
          "ombres = " << q(c.ombres) << "   # origine | x2 | x4 : ombre (zone 1) plus fine, en plus de echelle_rendu\n"
          "anticrenelage_transparence = " << b(c.anticrenelageTransparence) << "   # bords des feuillages et grilles lissés par le MSAA (alpha-to-coverage)\n\n"
          "[post]\n"
-         "anticrenelage = " << q(c.antiAliasing) << "   # aucun | fxaa (passe finale sur l'image affichée)\n"
          "agrandissement = " << q(c.upscale) << "   # lineaire | fsr1 (AMD FSR 1 : image 1280x720 agrandie vers la fenêtre)\n"
          "nettete = " << c.sharpness << "            # netteté AMD CAS, de 0 (désactivée) à 1\n"
          "luminosite = " << c.brightness << "         # multiplicateur, de 0.5 à 2\n"
          "gamma = " << c.gamma << "              # de 0.5 à 3 (plus grand : tons moyens plus clairs)\n"
-         "correction_couleur_xbox = " << b(c.xboxColor) << "   # courbe gamma PWL du Xenos -> sRGB (approximation)\n"
          "daltonisme = " << q(c.daltonisme) << "   # aucun | protanopie | deuteranopie | tritanopie : couleurs corrigées pour les daltoniens\n\n"
          "[audio]\n"
          "volume = " << c.volume << "         # volume général, de 0 à 1 (musique et effets : menu du jeu)\n"
@@ -193,6 +189,7 @@ std::string Serialize(const Config& c) {
          "console = " << b(c.console) << "   # Windows : console du journal (false : journal dans journal.log)\n"
          "touche_capture = " << q(c.captureKey) << "   # capture d'écran (PNG dans captures/) ; nom de touche SDL\n"
          "afficher_perfs = " << b(c.afficherPerfs) << "   # img/s, ms GPU et CPU par image en haut à droite (hors captures)\n"
+         "touche_perfs = " << q(c.perfKey) << "   # affiche ou masque ce cadre en jeu ; nom de touche SDL\n"
          "notifications_succes = " << b(c.notificationsSucces) << "   # « Succès débloqué : <nom> » affiché 4 s (hors captures)\n\n"
          "[jeu]\n"
          "langue = " << q(c.langue) << "   # auto (langue du système) | fr | en | de | es | it | ja\n\n"
@@ -281,6 +278,13 @@ int LangueXbox(const std::string& choix, const std::string& systeme) {
     return choix == "auto" ? 1 : 0;   // 0 : choix invalide
 }
 
+const char* TexteJeu(Message m) {
+    static const char* const kTextes[][6] = {   // en, ja, de, fr, es, it (numéros XLanguage - 1)
+        {"Screenshot saved", "スクリーンショットを保存しました", "Bildschirmfoto gespeichert", "Capture effectuée", "Captura guardada", "Screenshot salvato"},
+        {"Achievement unlocked", "実績のロックを解除しました", "Erfolg freigeschaltet", "Succès débloqué", "Logro desbloqueado", "Obiettivo sbloccato"},
+        {"fps", "fps", "fps", "img/s", "fps", "fps"}};
+    return kTextes[int(m)][LangueXbox(g.langue, LangueSysteme()) - 1];
+}
 std::string LangueSysteme() {
 #ifdef _WIN32
     wchar_t w[LOCALE_NAME_MAX_LENGTH] = {};
@@ -297,7 +301,7 @@ std::string LangueSysteme() {
 // Valeurs mesurées (docs/options.md, « Préréglages ») : économie = GPU intégré (Vega 8), qualité = 60 img/s p99
 // sur RX 6700 en grande zone.
 namespace {
-struct Image { const char* nom; int echelle; const char* msaa; int aniso; const char* ombres; };
+struct Image { const char* nom; float echelle; const char* msaa; int aniso; const char* ombres; };
 const Image kImages[] = {{"auto", 1, "auto", 1, "origine"}, {"economie", 1, "desactive", 1, "origine"},
                          {"equilibre", 1, "4x", 8, "x2"}, {"qualite", 2, "4x", 16, "x2"}};
 }  // namespace

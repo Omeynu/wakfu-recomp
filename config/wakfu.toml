@@ -9,9 +9,9 @@ patched_file_path = "../work/game/patched/default.xex"
 out_directory_path = "../work/out/ppc"
 switch_table_file_path = "jump_tables.toml"
 
-# Optimisations (comme UnleashedRecomp) DÉSACTIVÉES le 18/11 : l'une d'elles fausse le décodeur vidéo du jeu (écran-titre
-# en blocs depuis fe08cb5, j4 contrôle désormais ces blocs) et aucune n'apporte de cadence mesurable (vblank, jeu ≈ 3,6
-# ms/image). Pour les réactiver : chercher l'option fautive une à une.
+# Optimisations (comme UnleashedRecomp) DÉSACTIVÉES : aucune cadence gagnée (mesuré), et deux
+# sont fautives : non_argument_as_local rend le décor noir en jeu (écran-titre correct), non_volatile_as_local fausse le
+# décodeur vidéo du jeu (écran-titre en blocs). Toute option se juge en jeu, pas seulement sur l'écran-titre.
 skip_lr = false                 # LR jamais lu comme donnée (1 blrl : cible prise au mtlr, patch)
 skip_msr = false                # les 189 mfmsr ne servent qu'au mtmsrd suivant
 ctr_as_local = false
@@ -45,7 +45,6 @@ registers_in_context = [
     0x822239F8,
     0x82247B30,
     0x82272D90,
-    0x82272DD8,
     0x8227D6AC,
     0x8227D750,
     0x8227D98C,
@@ -231,6 +230,11 @@ functions = [
     # « switch » en chaîne de bdzf (index dans CTR) : l'analyse coupait la fonction en 0x822F38F4.
     # Bornes : suivi des cibles de branchement jusqu'au dernier blr (puis bourrage en 0x822F39B4).
     { address = 0x822F3758, size = 0x25C },
+    # Suites perdues : l'analyse coupait la fonction après un retour conditionnel (bdzlr, bnelr...) ou un saut en
+    # avant ; le code qui suit devenait une fonction jamais appelée. memset n'écrivait qu'un des 2 ou 3 derniers octets
+    # (lettres rongées, blocs mal remplis).
+    { address = 0x82272D90, size = 0x8C },
+    { address = 0x823D94E0, size = 0xA0 },
 ]
 
 invalid_instructions = [

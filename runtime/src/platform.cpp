@@ -4,6 +4,8 @@
 #include <filesystem>
 #include <mutex>
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <thread>
 #include <vector>
 
@@ -15,6 +17,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <x86intrin.h>
 #include <fcntl.h>
 #include <io.h>
 #include <sys/stat.h>
@@ -173,6 +176,21 @@ int RunTool(const std::vector<std::string>& args, const char*) {
 }
 void DumpAllThreadsAfter(int) {}
 double ThreadCpuMs() {
+    // GetThreadTimes avance par pas de 15,6 ms, inutilisable image par image : cycles du fil, au rythme du TSC mesuré sur une
+    // seconde. Différences seulement (la bascule d'une source à l'autre fait un saut, une fois).
+    static const uint64_t tsc0 = __rdtsc();
+    static const auto t0 = std::chrono::steady_clock::now();
+    static const auto parMs = [] {
+        static std::atomic<double> r{0};
+        if (double v = r; v > 0) return v;
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        if (ms < 1000) return 0.0;
+        double attendu = 0;
+        const double v = double(__rdtsc() - tsc0) / ms;
+        return r.compare_exchange_strong(attendu, v) ? v : attendu;
+    };
+    ULONG64 cycles = 0;
+    if (const double r = parMs(); r > 0 && QueryThreadCycleTime(GetCurrentThread(), &cycles) && cycles) return double(cycles) / r;
     FILETIME c, e, k, u;   // unités de 100 ns
     if (!GetThreadTimes(GetCurrentThread(), &c, &e, &k, &u)) return 0;
     const auto v = [](FILETIME f) { return (uint64_t(f.dwHighDateTime) << 32) | f.dwLowDateTime; };

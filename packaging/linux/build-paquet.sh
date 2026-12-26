@@ -5,7 +5,7 @@
 # AUCUN fichier du jeu ni C++ recompilé : tout ce qui vient du jeu est produit chez l'utilisateur (lanceur).
 # Usage : packaging/linux/build-paquet.sh <dossier de sortie>
 #   Hôte : git, tar, zstd, curl, python3, clang, cmake, ninja, zlib, en-têtes de développement X11/Wayland et son (construction de SDL3), réseau (clones de XenonRecomp /
-#   XenosRecomp et DXC aux versions de tools.lock ; zstd, Dear ImGui, Inter, SDL3 aux versions de packaging/windows/deps.lock).
+#   XenosRecomp et DXC aux versions de tools.lock ; zstd, Dear ImGui, SDL3 aux versions de packaging/windows/deps.lock).
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=$(realpath -m "${1:?usage : build-paquet.sh <dossier de sortie>}")
@@ -54,10 +54,10 @@ tar -xzf "$DXC_TGZ" -C "$ST/natif/dxc" --exclude=lib/libdxil.so --exclude="bin/d
 # Sources du dépôt : fichiers suivis par Git seulement
 (cd "$REPO" && git ls-files -z runtime check config tools-src/wakfu-prepare tools-src/xexdump packaging/shaders | xargs -0 cp --parents -t "$ST/src")
 
-# Lanceur : zstd et SDL3 statiques (lanceur lancé sans SDL3 système), Dear ImGui et police Inter (sources), zlib du système.
+# Lanceur : zstd et SDL3 statiques (lanceur lancé sans SDL3 système), Dear ImGui (sources ; polices dans le dépôt), zlib du système.
 # L'archive SDL3 est aussi dans le paquet : le lanceur la compile chez le joueur dont le système n'a pas SDL3.
 SDL3_TGZ=SDL3-3.4.20.tar.gz
-for f in zstd-1.5.7.tar.gz imgui-1.93.0.tar.gz Inter-4.1.zip $SDL3_TGZ; do fetch "$f"; done
+for f in zstd-1.5.7.tar.gz imgui-1.93.0.tar.gz $SDL3_TGZ; do fetch "$f"; done
 grep -qF "$(awk -v f=$SDL3_TGZ '$1 == f {print $2}' "$REPO/packaging/windows/deps.lock")" "$REPO/tools-src/wakfu-installer/main.cpp" ||
     { echo "somme SDL3 de main.cpp différente de deps.lock" >&2; exit 1; }
 mkdir -p "$ST/deps"; cp "$DL/$SDL3_TGZ" "$ST/deps/"
@@ -80,20 +80,20 @@ if [ ! -f "$BLD/.fait-zstd-1.5.7" ]; then
     ninja -C "$BLD/zstd-bld" install >> "$BLD/zstd.log"
     touch "$BLD/.fait-zstd-1.5.7"
 fi
-if [ ! -f "$BLD/.fait-imgui-inter" ]; then
-    rm -rf "$BLD/imgui" "$BLD/inter"; mkdir -p "$BLD/imgui" "$BLD/inter"
+if [ ! -f "$BLD/.fait-imgui" ]; then
+    rm -rf "$BLD/imgui"; mkdir -p "$BLD/imgui"
     tar -xf "$DL/imgui-1.93.0.tar.gz" -C "$BLD/imgui" --strip-components=1
-    python3 -I -m zipfile -e "$DL/Inter-4.1.zip" "$BLD/inter"
-    touch "$BLD/.fait-imgui-inter"
+    touch "$BLD/.fait-imgui"
 fi
 propre "$REPO/tools-src/wakfu-installer" "$BLD/stub"
 cmake -S "$REPO/tools-src/wakfu-installer" -B "$BLD/stub" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ \
-    -Dzstd_DIR="$BLD/zstd/lib/cmake/zstd" -DSDL3_DIR="$BLD/sdl3/lib/cmake/SDL3" -DIMGUI_DIR="$BLD/imgui" -DINTER_DIR="$BLD/inter/extras/ttf" -DXENONRECOMP_DIR="$XR" > "$BLD/stub.log"
+    -Dzstd_DIR="$BLD/zstd/lib/cmake/zstd" -DSDL3_DIR="$BLD/sdl3/lib/cmake/SDL3" -DIMGUI_DIR="$BLD/imgui" -DXENONRECOMP_DIR="$XR" > "$BLD/stub.log"
 ninja -C "$BLD/stub" >> "$BLD/stub.log"
 "$BLD/stub/test_suppression" "$(mktemp -d -p "$BLD")"
 "$BLD/stub/test_migration" "$(mktemp -d -p "$BLD")"
 "$BLD/stub/test_secours" "$(mktemp -d -p "$BLD")"
-for l in "$BLD/imgui/LICENSE.txt:imgui" "$BLD/inter/LICENSE.txt:Inter-OFL-1.1" "$BLD/zstd-src/LICENSE:zstd" "$BLD/sdl3-src/LICENSE.txt:SDL3"; do
+"$BLD/stub/test_textes"
+for l in "$BLD/imgui/LICENSE.txt:imgui" "$REPO/tools-src/wakfu-installer/polices/OFL-almendra.txt:Almendra-OFL-1.1" "$REPO/tools-src/wakfu-installer/polices/OFL-alegreyasans.txt:AlegreyaSans-OFL-1.1" "$REPO/tools-src/wakfu-installer/polices/OFL-notosansjp.txt:NotoSansJP-OFL-1.1" "$BLD/zstd-src/LICENSE:zstd" "$BLD/sdl3-src/LICENSE.txt:SDL3"; do
     mkdir -p "$ST/licences"; cp "${l%%:*}" "$ST/licences/${l##*:}.txt"
 done
 

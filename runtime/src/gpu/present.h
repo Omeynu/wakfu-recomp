@@ -1,5 +1,6 @@
 // Présentation dans une fenêtre : chaîne d'échange Vulkan sur une surface fournie par la fenêtre.
-// Un seul thread : le fil natif.
+// Un seul thread : le fil natif, ou celui des
+// images intermédiaires (option cadence > 60).
 #pragma once
 #include <cstdint>
 #include <string>

@@ -15,6 +15,7 @@
 #include "natif/device.h"
 #include "natif/interfaces.h"
 #include "natif/icones.h"
+#include "natif/police.h"
 #include "natif/tampons.h"
 
 namespace wk::natif {
@@ -234,6 +235,11 @@ void TextureEcrite(uint32_t tex) {
     g_gen[b]++;
     g_epoque.fetch_add(1, std::memory_order_release);
 }
+void AtlasModifie(uint32_t base) {
+    std::lock_guard l(g_mu);
+    g_gen[base]++;
+    g_epoque.fetch_add(1, std::memory_order_release);
+}
 void TextureDetruite(uint32_t res) {
     // Common (+0) : type de ressource sur les 4 bits bas ; relevé une fois par type pour vérifier la valeur des textures
     const uint32_t type = res ? Ld32(res) & 0xF : 0;
@@ -243,6 +249,7 @@ void TextureDetruite(uint32_t res) {
         if (b && !(vus & (1u << type))) { vus |= 1u << type; fprintf(stderr, "[natif tex] DestructResource : type %u avec constante de texture\n", type); }
     }
     if (!b || type != kTypeTexture) return;
+    OublierLettres(b);
     std::lock_guard l(g_mu);
     g_gen[b]++;
     g_detruites.push_back(b);
@@ -264,6 +271,7 @@ struct HacheCle {
     }
 };
 struct Entree {
+    uint32_t facteur = 1;   // atlas de police agrandi
     VkImage image = VK_NULL_HANDLE;
     VkDeviceMemory memoire = VK_NULL_HANDLE;
     std::unordered_map<uint32_t, VkImageView> vues;   // par swizzle
@@ -373,14 +381,22 @@ void Barriere(VkCommandBuffer cmd, VkImage img, uint32_t niveaux, VkAccessFlags 
 bool Envoyer(Context* vk, const Disposition& d, Entree& e) {
     uint32_t total = 0;
     uint32_t debut[kNiveauxMax];
-    for (uint32_t l = 0; l < d.niveaux; l++) { debut[l] = total; total += Aligner(TailleNiveau(d, l), 16); }
+    // atlas de la police du jeu : version k fois plus fine (police.h)
+    const uint32_t k = d.format == 2 && !d.tuile && d.niveaux == 1 && AtlasAgrandi(d.n[0].adresse & 0x1FFFF000u) ? FacteurPolice() : 1;
+    if (e.image && e.facteur != k) Liberer(e);
+    e.facteur = k;
+    for (uint32_t l = 0; l < d.niveaux; l++) { debut[l] = total; total += Aligner(TailleNiveau(d, l) * k * k, 16); }
     uint8_t* dst = nullptr;
     const ::natif::Buffer src = ::natif::RingUpload(total, &dst);
     if (!dst) { g_s.anneauPlein++; return false; }
-    for (uint32_t l = 0; l < d.niveaux; l++) Convertir(d, l, dst + debut[l]);
+    if (k > 1) {
+        std::vector<uint8_t> un(TailleNiveau(d, 0));
+        Convertir(d, 0, un.data());
+        ComposerAtlas(d.n[0].adresse & 0x1FFFF000u, d.n[0].w, d.n[0].h, k, un.data(), dst);
+    } else for (uint32_t l = 0; l < d.niveaux; l++) Convertir(d, l, dst + debut[l]);
     RemplacerIcone(d, dst, debut);   // option [entrees] icones
     const bool neuve = !e.image;
-    if (neuve && !CreerImage(vk, d, d.n[0].w, d.n[0].h, &e)) { g_s.echecs++; return false; }
+    if (neuve && !CreerImage(vk, d, d.n[0].w * k, d.n[0].h * k, &e)) { g_s.echecs++; return false; }
     VkCommandBuffer cmd = CmdEnvoi();
     // ancienne version lue par les lots précédents (déjà soumis, avant dans la file) -> écriture
     Barriere(cmd, e.image, d.niveaux, neuve ? 0 : VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
@@ -390,7 +406,7 @@ bool Envoyer(Context* vk, const Disposition& d, Entree& e) {
     for (uint32_t l = 0; l < d.niveaux; l++) {
         r[l].bufferOffset = src.offset + debut[l];
         r[l].imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, l, 0, 1};
-        r[l].imageExtent = {d.n[l].w, d.n[l].h, 1};
+        r[l].imageExtent = {d.n[l].w * k, d.n[l].h * k, 1};
     }
     vkCmdCopyBufferToImage(cmd, src.buffer, e.image, VK_IMAGE_LAYOUT_GENERAL, d.niveaux, r);
     Barriere(cmd, e.image, d.niveaux, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,

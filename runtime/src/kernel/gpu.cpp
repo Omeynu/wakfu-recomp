@@ -230,6 +230,8 @@ static void OnGpuSwap(uint32_t n) {
     }
 }
 
+namespace wk { void SuccesImage(); }   // kernel/xam.cpp
+
 WK_IMPORT(VdSwap) {
     trace::g_frame++;
     trace::Mark('P');
@@ -240,5 +242,6 @@ WK_IMPORT(VdSwap) {
     St32(buf, 0xC0000000u | (62u << 16) | (kCpSwapOpcode << 8));
     St32(buf + 4, kCpSwapMagic);
     St32(buf + 8, n);
+    SuccesImage();   // RecompLauncher : messages du canal (sans lanceur : rien)
     Ret(ctx, 0);
 }

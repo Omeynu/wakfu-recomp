@@ -78,7 +78,7 @@ using wk::natif::Instantane;
 // Draws, effacements et resolves : rendus par le natif seul, l'original n'est plus appelé (il n'écrivait que du PM4 de
 // rendu, ignoré par le CP) ; les bits dirty des constantes sont vidés par natif::SynchroConstantes.
 static void NatifDraw(const PPCContext& ctx, uint32_t type) {
-    auto d = std::make_unique<Instantane>();
+    auto d = wk::natif::NouvelInstantane();
     d->type = type;
     d->prim = ctx.r4.u32;
     uint32_t sommetsUP = 0, indicesUP = 0;
@@ -112,12 +112,12 @@ NATIF_SEUL(821B1900, kDrawUP, NatifDraw(ctx, 2))
 NATIF_SEUL(821B1E88, kDrawIdxUP, NatifDraw(ctx, 3))
 // XUI (822CF798 : objet, prim, nombre, pas, &pointeur ; device en objet+12) appelle BeginVertices sans passer par
 // DrawVerticesUP et écrit les sommets avant EndVertices (822CF7E0) : état relevé au Begin, sommets lus au End.
-static std::unique_ptr<Instantane> g_xui;
+static wk::natif::InstantanePtr g_xui;
 static uint32_t g_xuiSommets;
 PPC_FUNC_IMPL(__imp__sub_822CF798);
 PPC_FUNC(sub_822CF798) {
     const uint32_t sortie = ctx.r7.u32;
-    g_xui = std::make_unique<Instantane>();
+    g_xui = wk::natif::NouvelInstantane();
     g_xui->type = 2;
     g_xui->prim = ctx.r4.u32;
     g_xui->nombre = g_xui->sommetsUP = ctx.r5.u32;

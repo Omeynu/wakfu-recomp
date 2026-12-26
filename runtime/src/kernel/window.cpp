@@ -5,6 +5,7 @@
 #include "window.h"
 #include "../quit.h"
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -36,11 +37,12 @@ namespace {
 std::mutex g_padMutex;
 Pad g_pads[2];
 bool g_present2 = false;   // joueur 2 branché
-std::atomic<bool> g_focus{true}, g_capture{false};
+std::atomic<bool> g_focus{true}, g_capture{false}, g_perfs{false};
 }  // namespace
 
 bool Focused() { return g_focus; }
 bool CaptureDemandee() { return g_capture.exchange(false); }
+bool PerfsVisibles() { return g_perfs; }
 void CaptureFaite() {
 #if defined(WAKFU_HAS_SDL3) && defined(WAKFU_HAS_SHADERGEN)
     gpu::AnnoncerCapture();
@@ -64,6 +66,8 @@ SDL_Gamepad* g_controllers[4] = {};
 std::mutex g_controllerMutex;   // g_controllers : changé par Pump, utilisé par Rumble (thread du jeu)
 bool g_sdl = false;
 SDL_Scancode g_toucheCapture = SDL_SCANCODE_UNKNOWN;   // option touche_capture
+SDL_Scancode g_touchePerfs = SDL_SCANCODE_UNKNOWN;     // option touche_perfs
+bool g_altEntree = false;                              // Entrée d'un Alt+Entrée encore tenue : cachée au jeu
 
 // Écran n (option ecran : rang dans la liste des écrans, comme l'index SDL2) -> identifiant SDL3 ; 0 : absent
 SDL_DisplayID EcranId(int n) {
@@ -96,6 +100,17 @@ void MemoriserFenetre() {
     // Wayland : position de la fenêtre inconnue (toujours 0,0) : celle du fichier est gardée
     if (strcmp(SDL_GetCurrentVideoDriver(), "wayland") == 0) config::SaveWindow(g_dataDir, d, std::nullopt, std::nullopt, w, h);
     else config::SaveWindow(g_dataDir, d, x - b.x, y - b.y, w, h);
+}
+
+// Alt+Entrée : fenêtre <-> plein écran sans bordure. La géométrie fenêtrée est mémorisée avant de la quitter.
+void BasculerPleinEcran() {
+    const bool plein = SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN;
+    if (!plein) {
+        MemoriserFenetre();
+        SDL_SetWindowFullscreenMode(g_window, nullptr);   // bureau, même après le mode plein_ecran
+    }
+    if (!SDL_SetWindowFullscreen(g_window, !plein)) fprintf(stderr, "[fenetre] Alt+Entrée : %s\n", SDL_GetError());
+    SDL_SyncWindow(g_window);   // fermeture juste après : pas de taille plein écran mémorisée
 }
 
 // Manette du joueur (option joueur1 / joueur2 : "1" à "4"), nulle pour "clavier" ou manette absente
@@ -153,6 +168,10 @@ void Open() {
     g_toucheCapture = SDL_GetScancodeFromName(config::g.captureKey.c_str());
     if (g_toucheCapture == SDL_SCANCODE_UNKNOWN)
         fprintf(stderr, "[config] [confort] touche_capture : touche « %s » inconnue (pas de capture)\n", config::g.captureKey.c_str());
+    g_perfs = config::g.afficherPerfs;
+    g_touchePerfs = SDL_GetScancodeFromName(config::g.perfKey.c_str());
+    if (g_touchePerfs == SDL_SCANCODE_UNKNOWN)
+        fprintf(stderr, "[config] [confort] touche_perfs : touche « %s » inconnue (pas de bascule)\n", config::g.perfKey.c_str());
     // Option entree_arriere_plan : la manette reste lue quand la fenêtre n'a pas le focus
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, config::g.backgroundInput ? "1" : "0");
     if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) g_sdl = true, JournalAttribution();
@@ -198,8 +217,13 @@ void Open() {
          !SDL_SetWindowFullscreenMode(g_window, &mode)))
         fprintf(stderr, "[fenetre] mode %dx%d : %s (plein écran du bureau)\n", config::g.width, config::g.height, SDL_GetError());
     SDL_ShowWindow(g_window);
-    fprintf(stderr, "[fenetre] %dx%d, mode %s, vsync %s, limite %d img/s, écran %d\n", config::g.width, config::g.height,
-            config::g.mode.c_str(), config::g.vsync ? "oui" : "non", config::g.fpsLimit, ecran);
+    if (config::g.cadence == config::kCadenceEcran) {   // après l'ouverture : écran et mode réels de la fenêtre
+        const SDL_DisplayMode* m = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(g_window));
+        config::g.cadence = m && m->refresh_rate > 60.5f ? std::min(int(std::lround(m->refresh_rate)), 960) : 60;
+        fprintf(stderr, "[cadence] écran à %.2f Hz : %d images par seconde\n", m ? m->refresh_rate : 0.0f, config::g.cadence);
+    }
+    fprintf(stderr, "[fenetre] %dx%d, mode %s, vsync %s, écran %d\n", config::g.width, config::g.height,
+            config::g.mode.c_str(), config::g.vsync ? "oui" : "non", ecran);
     Uint32 n = 0;
     const char* const* names = SDL_Vulkan_GetInstanceExtensions(&n);
     if (!names) {
@@ -237,7 +261,13 @@ void Pump() {
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: gpu::PresentResize(); break;
 #endif
         case SDL_EVENT_KEY_DOWN:
-            if (!e.key.repeat && e.key.scancode == g_toucheCapture && g_toucheCapture != SDL_SCANCODE_UNKNOWN) g_capture = true;
+            if (e.key.repeat) break;
+            if (e.key.scancode == g_toucheCapture && g_toucheCapture != SDL_SCANCODE_UNKNOWN) g_capture = true;
+            if (e.key.scancode == g_touchePerfs && g_touchePerfs != SDL_SCANCODE_UNKNOWN) g_perfs = !g_perfs;
+            if (g_window && (e.key.mod & SDL_KMOD_ALT) && (e.key.scancode == SDL_SCANCODE_RETURN || e.key.scancode == SDL_SCANCODE_KP_ENTER)) {
+                g_altEntree = true;
+                BasculerPleinEcran();
+            }
             break;
         case SDL_EVENT_GAMEPAD_ADDED: {   // which : identifiant d'instance (aussi pour les manettes déjà branchées)
             std::lock_guard<std::mutex> lock(g_controllerMutex);
@@ -259,6 +289,15 @@ void Pump() {
     }
     // Clavier : seulement fenêtre active (SDL remet les touches à zéro à la perte du focus)
     const bool* keys = g_window && (SDL_GetWindowFlags(g_window) & SDL_WINDOW_INPUT_FOCUS) ? SDL_GetKeyboardState(nullptr) : nullptr;
+    static bool sansEntree[SDL_SCANCODE_COUNT];
+    if (g_altEntree && keys) {
+        if (!keys[SDL_SCANCODE_RETURN] && !keys[SDL_SCANCODE_KP_ENTER]) g_altEntree = false;
+        else {
+            memcpy(sansEntree, keys, sizeof sansEntree);
+            sansEntree[SDL_SCANCODE_RETURN] = sansEntree[SDL_SCANCODE_KP_ENTER] = false;
+            keys = sansEntree;
+        }
+    }
     // « Quitter » à la manette : BACK + START maintenus 3 secondes (sur une même manette)
     static std::chrono::steady_clock::time_point quitSince{};
     bool comboTenu = false;
@@ -325,7 +364,6 @@ bool PresentReady() {
     return true;
 }
 #endif
-void AfterPresent();
 
 // Fil natif : image native (layout GENERAL, travail soumis avant sur la même file) -> fenêtre
 void PresentNative(VkImage image, uint32_t w, uint32_t h) {
@@ -334,39 +372,11 @@ void PresentNative(VkImage image, uint32_t w, uint32_t h) {
     int dw = 0, dh = 0;
     SDL_GetWindowSizeInPixels(g_window, &dw, &dh);
     gpu::PresentFrameImage(image, w, h, uint32_t(dw), uint32_t(dh));
-    AfterPresent();
 #else
     (void)image; (void)w; (void)h;
 #endif
 }
 
-void AfterPresent() {
-#ifdef WAKFU_HAS_SHADERGEN
-    // Options limite_images (attente jusqu'à l'échéance de l'image) et afficher_images_par_seconde (titre)
-    using clock = std::chrono::steady_clock;
-    if (config::g.fpsLimit > 0) {
-        static clock::time_point next = clock::now();
-        const auto period = std::chrono::nanoseconds(1000000000LL / config::g.fpsLimit);
-        next += period;
-        const auto now = clock::now();
-        if (next > now) std::this_thread::sleep_until(next);
-        else if (now - next > period * 4) next = now;   // retard important : pas de rattrapage en rafale
-    }
-    if (config::g.showFps) {
-        static clock::time_point t0 = clock::now();
-        static int frames = 0;
-        frames++;
-        const double s = std::chrono::duration<double>(clock::now() - t0).count();
-        if (s >= 1.0) {
-            char title[64];
-            snprintf(title, sizeof title, "Islands of Wakfu - %.1f img/s", frames / s);
-            SDL_SetWindowTitle(g_window, title);
-            frames = 0;
-            t0 = clock::now();
-        }
-    }
-#endif
-}
 #else
 void Open() { fprintf(stderr, "[fenetre] runtime compilé sans SDL3 : pas de fenêtre ni de manette\n"); }
 bool IsOpen() { return false; }

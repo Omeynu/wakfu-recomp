@@ -1,7 +1,7 @@
 # Runtime d'Islands of Wakfu (jalon 1 : Linux, sans affichage).
 # cmake -S runtime -B <build> -G Ninja -DPPC_DIR=<out/ppc> -DSIMDE_DIR=<simde> -DGEN_DIR=<sorties de gen_imports.py>
 cmake_minimum_required(VERSION 3.20)
-project(wakfu_runtime CXX)
+project(wakfu_runtime C CXX)
 set(CMAKE_CXX_STANDARD 20)
 
 set(GEN_DIR "" CACHE PATH "Dossier des fichiers générés par runtime/tools/gen_imports.py")
@@ -15,10 +15,32 @@ set(XXHASH_INCLUDE "${SIMDE_DIR}/../xxHash")   # empreintes des shaders (XXH3)
 add_executable(wakfu
     src/main.cpp src/config.cpp src/game_log.cpp src/d3d_lock.cpp src/d3d_ombre.cpp src/guest.cpp src/process.cpp src/platform.cpp
     src/kernel/stub.cpp src/kernel/variables.cpp src/kernel/core.cpp
-    src/kernel/sync.cpp src/kernel/threads.cpp src/kernel/gpu.cpp src/kernel/files.cpp src/kernel/xam.cpp src/kernel/profile.cpp src/kernel/xma.cpp src/kernel/audio_out.cpp src/kernel/strings.cpp src/kernel/format.cpp src/kernel/gpu_cp.cpp src/kernel/window.cpp src/png.cpp
+    src/kernel/sync.cpp src/kernel/threads.cpp src/kernel/gpu.cpp src/kernel/files.cpp src/kernel/xam.cpp src/kernel/profile.cpp src/kernel/xma.cpp src/kernel/audio_out.cpp src/kernel/strings.cpp src/kernel/format.cpp src/kernel/gpu_cp.cpp src/kernel/window.cpp src/png.cpp src/police_messages.cpp
     ${GEN_DIR}/imports_stub.cpp)
 target_include_directories(wakfu PRIVATE src "${PPC_DIR}" "${SIMDE_DIR}" "${GEN_DIR}" "${TOMLPP_INCLUDE}" "${XXHASH_INCLUDE}")
 target_compile_options(wakfu PRIVATE -O2 -g -fno-strict-aliasing -ffp-model=strict -march=sandybridge -Wall -Wno-unused-function)
+# Succès vers RecompLauncher : SDK Recomp Achievements, sans la partie RetroAchievements
+set(RL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/rl-achievements)
+file(GLOB RC_SRC ${RL_DIR}/rcheevos/src/runtime/*.c ${RL_DIR}/rcheevos/src/util/*.c)
+add_library(wakfu_rlach STATIC ${RL_DIR}/src/rl_achievements.c ${RL_DIR}/sans_ra.c ${RL_DIR}/cjson/cJSON.c ${RC_SRC})
+target_include_directories(wakfu_rlach PUBLIC ${RL_DIR}/include
+    PRIVATE ${RL_DIR}/src ${RL_DIR}/rcheevos/include ${RL_DIR}/rcheevos/src ${RL_DIR}/cjson)
+target_compile_definitions(wakfu_rlach PRIVATE RC_DISABLE_LUA)
+target_compile_options(wakfu_rlach PRIVATE -O2 -g -march=sandybridge)
+if(NOT WIN32)
+    find_package(Threads REQUIRED)
+    target_link_libraries(wakfu_rlach PUBLIC Threads::Threads m)
+endif()
+target_link_libraries(wakfu PRIVATE wakfu_rlach)
+
+# Lecture des succès XDBF (entrée non sûre)
+add_executable(wakfu_unit_xdbf tests/unit_xdbf.cpp)
+target_include_directories(wakfu_unit_xdbf PRIVATE src)
+target_compile_options(wakfu_unit_xdbf PRIVATE -O1 -g)
+if(WIN32)
+    target_link_options(wakfu_unit_xdbf PRIVATE -static -fuse-ld=lld)
+endif()
+
 # Windows : icône de wakfu.exe (explorateur, barre des tâches : SDL prend la première icône de l'exécutable).
 # Faite chez le joueur depuis TitleIcon.png de son jeu (installateur) : rien du jeu n'est distribué.
 set(GAME_ICON "" CACHE FILEPATH "Icône .ico de wakfu.exe (Windows)")
@@ -121,9 +143,16 @@ if(glslang_FOUND)
     target_link_libraries(wakfu PRIVATE wakfu_shadergen)
     target_compile_definitions(wakfu PRIVATE WAKFU_HAS_SHADERGEN)
     # Rendu natif : cœur (device), états, raccord (shaders précompilés, sommets), textures
-    target_sources(wakfu PRIVATE src/natif/device.cpp src/natif/etats.cpp src/natif/raccord.cpp src/natif/textures.cpp src/natif/icones.cpp)
+    target_sources(wakfu PRIVATE src/natif/device.cpp src/natif/journal.cpp src/natif/etats.cpp src/natif/raccord.cpp src/natif/textures.cpp src/natif/icones.cpp src/natif/police.cpp src/police_xui.cpp)
+    # Images intermédiaires (option cadence), sans GPU
+    add_executable(wakfu_unit_natif_journal tests/unit_natif_journal.cpp src/natif/journal.cpp)
+    target_compile_options(wakfu_unit_natif_journal PRIVATE -O1 -g -Wall)
+    target_link_libraries(wakfu_unit_natif_journal PRIVATE wakfu_shadergen)
+    if(WIN32)
+        target_link_options(wakfu_unit_natif_journal PRIVATE -static -fuse-ld=lld)
+    endif()
     # N1 : détuilage / conversion / mips du cache de textures natif (sans GPU)
-    add_executable(wakfu_unit_natif_textures tests/unit_natif_textures.cpp src/natif/textures.cpp src/natif/icones.cpp src/config.cpp)
+    add_executable(wakfu_unit_natif_textures tests/unit_natif_textures.cpp src/natif/textures.cpp src/natif/icones.cpp src/natif/police.cpp src/config.cpp)
     target_include_directories(wakfu_unit_natif_textures PRIVATE src "${PPC_DIR}" "${SIMDE_DIR}" "${XXHASH_INCLUDE}" "${TOMLPP_INCLUDE}")
     target_compile_options(wakfu_unit_natif_textures PRIVATE -O1 -g -march=sandybridge)
     target_link_libraries(wakfu_unit_natif_textures PRIVATE wakfu_shadergen)
@@ -167,7 +196,7 @@ add_executable(wakfu_unit_config tests/unit_config.cpp src/config.cpp)
 target_include_directories(wakfu_unit_config PRIVATE src "${TOMLPP_INCLUDE}")
 target_compile_options(wakfu_unit_config PRIVATE -O1 -g)
 add_executable(wakfu_unit_time tests/unit_time.cpp)
-add_executable(wakfu_unit_png tests/unit_png.cpp src/png.cpp)
+add_executable(wakfu_unit_png tests/unit_png.cpp src/png.cpp src/police_messages.cpp)
 target_compile_options(wakfu_unit_png PRIVATE -O1 -g)
 target_compile_options(wakfu_unit_time PRIVATE -O1 -g)
 add_executable(wakfu_unit_strings tests/unit_strings.cpp src/guest.cpp src/platform.cpp src/kernel/format.cpp)

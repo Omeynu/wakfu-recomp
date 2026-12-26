@@ -11,15 +11,16 @@
 namespace wk {
 namespace {
 std::mutex g_mutex;
-const char* g_ring[64];
-uint32_t g_ringPos = 0;
+std::atomic<const char*> g_ring[64];   // derniers appels (diagnostic) : un ordre approché suffit
+std::atomic<uint32_t> g_ringPos{0};
+void Noter(const char* name) { g_ring[g_ringPos.fetch_add(1, std::memory_order_relaxed) % 64].store(name, std::memory_order_relaxed); }
 std::unordered_map<std::string, uint32_t> g_counts;
 const bool g_trace = getenv("WAKFU_TRACE") && *getenv("WAKFU_TRACE") == '1';
 const bool g_stopAtGpu = getenv("WAKFU_STOP_AT_GPU") && *getenv("WAKFU_STOP_AT_GPU") == '1';
 
 void Record(const char* kind, const char* name, PPCContext& ctx, bool alwaysLog) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    g_ring[g_ringPos++ % 64] = name;
+    Noter(name);
     uint32_t& n = g_counts[name];
     if (n == 0)   // première fois : ligne stable, exploitée par les tests (ordre d'apparition)
         fprintf(stderr, "[premier] %s %s\n", kind, name);
@@ -41,10 +42,15 @@ void StubCall(const char* name, uint32_t, PPCContext& ctx) {
     ctx.r3.u64 = 0;
 }
 
-void Trace(const char* name, PPCContext& ctx) {
-    Record("imp", name, ctx, g_trace);
+void Trace(Appel& a, PPCContext& ctx) {
+    if (g_trace || g_stopAtGpu) Record("imp", a.nom, ctx, g_trace);
+    else {
+        Noter(a.nom);
+        // première fois : ligne stable, exploitée par les tests (ordre d'apparition)
+        if (!a.vu.load(std::memory_order_relaxed) && !a.vu.exchange(true)) fprintf(stderr, "[premier] imp %s\n", a.nom);
+    }
     // suspension demandée par un autre thread : appliquée ici, au prochain appel noyau
-    if (GuestThread* t = CurrentThread(); t && t->suspendCount > 0 && strcmp(name, "NtSuspendThread") != 0) {
+    if (GuestThread* t = CurrentThread(); t && t->suspendCount > 0 && strcmp(a.nom, "NtSuspendThread") != 0) {
         std::unique_lock<std::mutex> lock(g_kernelLock);
         g_kernelCv.wait(lock, [t] { return t->suspendCount <= 0; });
     }
@@ -53,7 +59,7 @@ void Trace(const char* name, PPCContext& ctx) {
 void DumpRecentCalls() {
     fprintf(stderr, "Derniers imports appelés (du plus ancien au plus récent) :\n");
     for (uint32_t i = 0; i < 64; i++) {
-        const char* n = g_ring[(g_ringPos + i) % 64];
+        const char* n = g_ring[(g_ringPos + i) % 64].load();
         if (n) fprintf(stderr, "  %s\n", n);
     }
 }

@@ -24,9 +24,14 @@ FFmpeg (libavcodec, libavutil) 7.1.2                 LGPL-2.1 ou ultérieure    
 Vulkan-Headers                1.4.309                Apache-2.0 / MIT                 en-têtes Vulkan
 zstd                          1.5.7                  BSD-3-Clause                     décompression de l'archive (amorce)
 Dear ImGui                    1.93.0                 MIT                              fenêtre du lanceur (amorce)
-Inter (police)                4.1                    SIL Open Font License 1.1        textes de la fenêtre (amorce)
+Almendra (police)             Google Fonts           SIL Open Font License 1.1        titres de la fenêtre (amorce)
+Alegreya Sans (police)        Google Fonts           SIL Open Font License 1.1        textes de la fenêtre (amorce)
+Noto Sans JP (police)         Google Fonts           SIL Open Font License 1.1        textes japonais (sous-ensemble)
 Xenia (code adapté)           voir licences/xenia    BSD-3-Clause                     mise en page des textures (sources)
 AMD FidelityFX FSR 1          1.0.2                  MIT                              agrandissement de l'image (option fsr1)
+Recomp Achievements (SDK)     1.2.0 (commit 89f4c47)  Recomp Achievements License 1.0  succès envoyés à RecompLauncher (lié à
+  (c) 2026 Ripalda                                    ou GPL pour un jeu libre          wakfu.exe ; sans RetroAchievements)
+  cJSON, rcheevos                                     MIT / MIT
 XenosRecomp                   commit 70a084c2        MIT                              shaders Xenos -> HLSL (rendu natif)
   smol-v, fmt, xxHash, zstd                          MIT / MIT / BSD-2 / BSD-3        (liés statiquement à XenosRecomp.exe)
 DirectXShaderCompiler (DXC)   1.9.2609 (Microsoft)   NCSA (University of Illinois) /  HLSL -> SPIR-V (rendu natif ; binaires

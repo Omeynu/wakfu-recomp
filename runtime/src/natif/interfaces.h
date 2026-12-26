@@ -40,6 +40,13 @@ struct Instantane {
     float refAlpha = 0;          // RB_ALPHA_REF dev+0x2904 (0..1)
 };
 
+// Instantanés recyclés : créés par le fil du jeu, rendus par le fil natif, un millier par image (1,5 Ko chacun ; l'aller
+// et retour par le tas, d'un fil à l'autre, coûtait surtout sous Windows). Échanges avec la réserve commune par paquets.
+void RendreInstantane(Instantane* d);
+struct Rendre { void operator()(Instantane* d) const { RendreInstantane(d); } };
+using InstantanePtr = std::unique_ptr<Instantane, Rendre>;
+InstantanePtr NouvelInstantane();   // champs propres au draw à zéro ; l'état du device est rempli par Relever
+
 // --- Shaders (agent b3-shaders) ---
 struct ShadersNatifs {
     VkShaderModule vs = VK_NULL_HANDLE, ps = VK_NULL_HANDLE;
@@ -67,6 +74,14 @@ struct SommetsNatifs {
 };
 bool ObtenirSommets(const Instantane& d, SommetsNatifs* out);
 
+// Images intermédiaires (natif/journal.h) : matrices du VS d'après sa table de constantes (0 aucune, 1 matWVP en c0,
+// 2 matVP en c0 et matW en c16) ; adresse GPU des constantes VS du dernier draw lié ; blocs de constantes interpolées.
+int MatricesVs(uint32_t vs);
+VkDeviceAddress AdresseConstantesVs();
+constexpr VkDeviceSize kBloc = 4096;        // c0-c255
+uint32_t PlaceBlocs();                      // blocs encore libres dans l'anneau des images intermédiaires du lot
+VkDeviceAddress EcrireBloc(const void* p);   // kBloc octets ; au plus PlaceBlocs() appels
+
 // --- Fournis par le cœur (device.cpp) ---
 // Vue de l'image native écrite par un resolve natif dans la texture dont `mot1` est le mot 1 de la constante de
 // lecture (adresse de base), nulle sinon (le draw prend alors le cache de textures natif).
@@ -78,6 +93,8 @@ VkCommandBuffer CmdEnvoi();   // commandes d'envoi du lot courant (hors passe), 
 enum Poste : uint8_t { kAutres, kFile, kShaders, kSommets, kPipeline, kConstantes, kTextures, kDescripteurs, kCommandes,
                        kPasses, kResolves, kEchange, kAttente, kPostes };
 Poste Basculer(Poste p);
+// Fourni par le raccord : plus rien n'est supposé lié dans le tampon de commandes (tampons, descripteurs, adresses).
+void OublierLiaisons();
 // Fourni par le raccord : appelé quand le cœur commence un lot `slot` (0/1, sa barrière attendue) de l'image `image`.
 void NouveauLot(uint32_t slot, uint32_t image);
 

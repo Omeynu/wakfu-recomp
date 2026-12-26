@@ -137,13 +137,12 @@ fi
 propre "$REPO/packaging/shaders/xenosrecomp" "$BLD/xenos"
 run xenos.log cmake -S "$REPO/packaging/shaders/xenosrecomp" -B "$BLD/xenos" "${CROSS[@]}" -DXENOSRECOMP_DIR="$XS" -DDXC_DIR="$DXW"
 run xenos.log ninja -C "$BLD/xenos" XenosRecomp xr_hash
-# Fenêtre du lanceur (amorce) : Dear ImGui (sources) et police Inter (Regular, SemiBold), avec SDL3 et zstd ci-dessus
+# Fenêtre du lanceur (amorce) : Dear ImGui (sources ; polices dans le dépôt), avec SDL3 et zstd ci-dessus
 if todo imgui-1.93.0; then unpack imgui-1.93.0.tar.gz "$SRC/imgui"; fait imgui-1.93.0; fi
-if todo inter-4.1; then unpack Inter-4.1.zip "$SRC/inter"; fait inter-4.1; fi
 # Amorce de l'installateur
 propre "$REPO/tools-src/wakfu-installer" "$BLD/stub"
 run stub.log cmake -S "$REPO/tools-src/wakfu-installer" -B "$BLD/stub" "${CROSS[@]}" -Dzstd_DIR="$DEPS/zstd/lib/cmake/zstd" \
-    -DSDL3_DIR="$DEPS/SDL3/lib/cmake/SDL3" -DVULKAN_INCLUDE_DIR="$DEPS/vulkan/include" -DIMGUI_DIR="$SRC/imgui" -DINTER_DIR="$SRC/inter/extras/ttf" -DXENONRECOMP_DIR="$XR"
+    -DSDL3_DIR="$DEPS/SDL3/lib/cmake/SDL3" -DVULKAN_INCLUDE_DIR="$DEPS/vulkan/include" -DIMGUI_DIR="$SRC/imgui" -DXENONRECOMP_DIR="$XR"
 run stub.log ninja -C "$BLD/stub"
 if [ -n "$GAME" ]; then   # gen_imports C++ (amorce) identique au script Python de référence
     propre "$REPO/tools-src/wakfu-installer" "$BLD/stub-linux"
@@ -207,11 +206,16 @@ sed -n '1,/\*\//p' "$XR/thirdparty/TinySHA1/TinySHA1.hpp" > "$STAGE/licences/Tin
 cp "$SRC/SDL3/LICENSE.txt" "$STAGE/licences/SDL3.txt"
 cp "$SRC/zstd/LICENSE" "$STAGE/licences/zstd.txt"
 cp "$SRC/imgui/LICENSE.txt" "$STAGE/licences/imgui.txt"
-cp "$SRC/inter/LICENSE.txt" "$STAGE/licences/Inter-OFL-1.1.txt"
+for f in almendra alegreyasans notosansjp; do cp "$REPO/tools-src/wakfu-installer/polices/OFL-$f.txt" "$STAGE/licences/$f-OFL-1.1.txt"; done
 cp "$SRC/ffmpeg/COPYING.LGPLv2.1" "$STAGE/licences/ffmpeg-LGPL-2.1.txt"
 cp "$SRC/glslang/LICENSE.txt" "$STAGE/licences/glslang.txt"
 cp "$SRC/vulkan/LICENSE.md" "$STAGE/licences/Vulkan-Headers.txt"
 cp "$REPO/runtime/third_party/xenia/LICENSE" "$STAGE/licences/xenia.txt"
+sed -n '/^This software is available under 2 licenses/,$p' "$REPO/runtime/third_party/stb/stb_truetype.h" > "$STAGE/licences/stb_truetype.txt"
+RL=$REPO/runtime/third_party/rl-achievements
+cp "$RL/LICENSE" "$STAGE/licences/RecompAchievements.txt"
+cp "$RL/cjson/LICENSE" "$STAGE/licences/cJSON.txt"
+cp "$RL/rcheevos/LICENSE" "$STAGE/licences/rcheevos.txt"
 cp "$XS/LICENSE.md" "$STAGE/licences/XenosRecomp.txt"
 cp "$XS/thirdparty/smol-v/license.txt" "$STAGE/licences/smol-v.txt"
 cp "$DXW/LICENSE-LLVM.txt" "$STAGE/licences/DirectXShaderCompiler-LLVM.txt"

@@ -43,15 +43,15 @@ struct State {
     bool inFlight = false, stale = true;
     VkCommandBuffer cmd = VK_NULL_HANDLE;
     vk::Image source;
-    // Post-traitement (options [post]) : FXAA puis netteté / couleur, calculs GPU, image affichée seulement
+    // Post-traitement (options [post]) : netteté et couleurs, calcul GPU, image affichée seulement
     bool postTried = false, postOk = false;
     VkDescriptorSetLayout postSetLayout = VK_NULL_HANDLE;
     VkPipelineLayout postLayout = VK_NULL_HANDLE;
     VkPipeline postPipe = VK_NULL_HANDLE;
     VkDescriptorPool postPool = VK_NULL_HANDLE;
-    VkDescriptorSet postSets[2] = {};
+    VkDescriptorSet postSet = VK_NULL_HANDLE;
     VkSampler postSampler = VK_NULL_HANDLE;
-    vk::Image post[2];
+    vk::Image post;
     // Agrandissement AMD FSR 1 (option [post] agrandissement = "fsr1") : EASU (source -> fsr[0]) puis RCAS (-> fsr[1])
     bool fsrTried = false, fsrOk = false;
     VkDescriptorSetLayout fsrSetLayout = VK_NULL_HANDLE;
@@ -80,7 +80,6 @@ int64_t MaintenantNs() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-bool Francais() { return config::LangueXbox(config::g.langue, config::LangueSysteme()) == 4; }
 
 // Cadre du message `s` à l'échelle `e` dans le tampon de `t` (refait si le texte ou l'échelle change). Appelé après
 // WaitFrame : l'ancien tampon n'est plus lu par le GPU.
@@ -149,8 +148,7 @@ bool CompileGlsl(const char* source, std::vector<uint32_t>* spirv, std::string* 
     return true;
 }
 
-// Passe 0 : FXAA (version « console » de T. Lottes). Passe 1 : netteté AMD CAS, correction couleur Xbox (courbe
-// PWL du Xenos -> linéaire -> sRGB, approximation), luminosité, gamma, filtre pour daltoniens (dalton 1 protanopie,
+// Netteté AMD CAS, luminosité, gamma, filtre pour daltoniens (dalton 1 protanopie,
 // 2 deutéranopie, 3 tritanopie) : vision simulée par les matrices de Machado, Oliveira et Fernandes (« A
 // Physiologically-based Model for Simulation of Color Vision Deficiency », IEEE TVCG 2009, sévérité 1, RVB linéaire),
 // différence reportée sur les canaux encore distingués (daltonisation de Fidaner, Lin et Ozguven, 2005 : rouge perdu
@@ -159,55 +157,31 @@ const char* kPostGlsl = R"(#version 450
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform sampler2D src;
 layout(set = 0, binding = 1, rgba8) uniform writeonly image2D dst;
-layout(push_constant) uniform P { uint pass; float sharp, bright, gamma; uint xbox, dalton; } p;
+layout(push_constant) uniform P { float sharp, bright, gamma; uint dalton; } p;
 vec3 at(ivec2 c) { return texelFetch(src, clamp(c, ivec2(0), textureSize(src, 0) - 1), 0).rgb; }
-vec3 pwlToLinear(vec3 c) {
-    vec3 x = c * 255.0;
-    vec3 l = mix(mix(x, 2.0 * x - 64.0, step(64.0, x)), mix(4.0 * x - 256.0, 8.0 * x - 1024.0, step(192.0, x)), step(96.0, x));
-    return clamp(l / 1023.0, 0.0, 1.0);
-}
 vec3 linearToSrgb(vec3 l) { return mix(l * 12.92, 1.055 * pow(l, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, l)); }
 vec3 srgbToLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 void main() {
     ivec2 g = ivec2(gl_GlobalInvocationID.xy);
     ivec2 sz = textureSize(src, 0);
     if (any(greaterThanEqual(g, sz))) return;
-    vec2 inv = 1.0 / vec2(sz), uv = (vec2(g) + 0.5) * inv;
-    vec3 c;
-    if (p.pass == 0u) {
-        const vec3 W = vec3(0.299, 0.587, 0.114);
-        vec3 m = texture(src, uv).rgb;
-        float nw = dot(texture(src, uv + vec2(-1, -1) * inv).rgb, W), ne = dot(texture(src, uv + vec2(1, -1) * inv).rgb, W);
-        float sw = dot(texture(src, uv + vec2(-1, 1) * inv).rgb, W), se = dot(texture(src, uv + vec2(1, 1) * inv).rgb, W);
-        float lm = dot(m, W), lo = min(lm, min(min(nw, ne), min(sw, se))), hi = max(lm, max(max(nw, ne), max(sw, se)));
-        vec2 dir = vec2(-((nw + ne) - (sw + se)), (nw + sw) - (ne + se));
-        float red = max((nw + ne + sw + se) * (0.25 / 8.0), 1.0 / 128.0);
-        float rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + red);
-        dir = clamp(dir * rcp, vec2(-8.0), vec2(8.0)) * inv;
-        vec3 a = 0.5 * (texture(src, uv + dir * (1.0 / 3.0 - 0.5)).rgb + texture(src, uv + dir * (2.0 / 3.0 - 0.5)).rgb);
-        vec3 b = a * 0.5 + 0.25 * (texture(src, uv - dir * 0.5).rgb + texture(src, uv + dir * 0.5).rgb);
-        float lb = dot(b, W);
-        c = (lb < lo || lb > hi) ? a : b;
-    } else {
-        c = at(g);
-        if (p.sharp > 0.0) {
-            vec3 b = at(g + ivec2(0, -1)), d = at(g + ivec2(-1, 0)), f = at(g + ivec2(1, 0)), h = at(g + ivec2(0, 1));
-            vec3 mn = min(min(min(b, d), min(f, h)), c), mx = max(max(max(b, d), max(f, h)), c);
-            vec3 amp = sqrt(clamp(min(mn, 2.0 - mx) / max(mx, vec3(1e-5)), 0.0, 1.0));
-            vec3 w = amp * mix(-0.125, -0.2, p.sharp);
-            c = clamp((c + w * (b + d + f + h)) / (1.0 + 4.0 * w), 0.0, 1.0);
-        }
-        if (p.xbox != 0u) c = linearToSrgb(pwlToLinear(c));
-        c = clamp(c * p.bright, 0.0, 1.0);
-        if (p.gamma != 1.0) c = pow(c, vec3(1.0 / p.gamma));
-        if (p.dalton != 0u) {   // mat3(lignes) : l * m = m · l
-            mat3 m = p.dalton == 1u ? mat3(vec3(0.152286, 1.052583, -0.204868), vec3(0.114503, 0.786281, 0.099216), vec3(-0.003882, -0.048116, 1.051998))
-                   : p.dalton == 2u ? mat3(vec3(0.367322, 0.860646, -0.227968), vec3(0.280085, 0.672501, 0.047413), vec3(-0.011820, 0.042940, 0.968881))
-                   : mat3(vec3(1.255528, -0.076749, -0.178779), vec3(-0.078411, 0.930809, 0.147602), vec3(0.004733, 0.691367, 0.303900));
-            vec3 l = srgbToLinear(c), e = l - l * m;
-            l += p.dalton == 3u ? vec3(0.7 * e.b + e.r, 0.7 * e.b + e.g, 0.0) : vec3(0.0, 0.7 * e.r + e.g, 0.7 * e.r + e.b);
-            c = linearToSrgb(clamp(l, 0.0, 1.0));
-        }
+    vec3 c = at(g);
+    if (p.sharp > 0.0) {
+        vec3 b = at(g + ivec2(0, -1)), d = at(g + ivec2(-1, 0)), f = at(g + ivec2(1, 0)), h = at(g + ivec2(0, 1));
+        vec3 mn = min(min(min(b, d), min(f, h)), c), mx = max(max(max(b, d), max(f, h)), c);
+        vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-5)), 0.0, 1.0));
+        vec3 w = amp * mix(-0.125, -0.2, p.sharp);
+        c = clamp((c + w * (b + d + f + h)) / (1.0 + 4.0 * w), 0.0, 1.0);
+    }
+    c = clamp(c * p.bright, 0.0, 1.0);
+    if (p.gamma != 1.0) c = pow(c, vec3(1.0 / p.gamma));
+    if (p.dalton != 0u) {   // mat3(lignes) : l * m = m · l
+        mat3 m = p.dalton == 1u ? mat3(vec3(0.152286, 1.052583, -0.204868), vec3(0.114503, 0.786281, 0.099216), vec3(-0.003882, -0.048116, 1.051998))
+               : p.dalton == 2u ? mat3(vec3(0.367322, 0.860646, -0.227968), vec3(0.280085, 0.672501, 0.047413), vec3(-0.011820, 0.042940, 0.968881))
+               : mat3(vec3(1.255528, -0.076749, -0.178779), vec3(-0.078411, 0.930809, 0.147602), vec3(0.004733, 0.691367, 0.303900));
+        vec3 l = srgbToLinear(c), e = l - l * m;
+        l += p.dalton == 3u ? vec3(0.7 * e.b + e.r, 0.7 * e.b + e.g, 0.0) : vec3(0.0, 0.7 * e.r + e.g, 0.7 * e.r + e.b);
+        c = linearToSrgb(clamp(l, 0.0, 1.0));
     }
     imageStore(dst, g, vec4(c, 1.0));
 }
@@ -215,7 +189,7 @@ void main() {
 
 bool PostWanted() {
     const auto& o = config::g;
-    return o.antiAliasing == "fxaa" || o.sharpness > 0 || o.brightness != 1.0f || o.gamma != 1.0f || o.xboxColor || o.daltonisme != "aucun";
+    return o.sharpness > 0 || o.brightness != 1.0f || o.gamma != 1.0f || o.daltonisme != "aucun";
 }
 // Pipeline (une fois) et images de sortie à la taille de l'image source.
 bool EnsurePost(uint32_t w, uint32_t h) {
@@ -232,7 +206,7 @@ bool EnsurePost(uint32_t w, uint32_t h) {
         dl.bindingCount = 2;
         dl.pBindings = b;
         vkCreateDescriptorSetLayout(c.device, &dl, nullptr, &g->postSetLayout);
-        VkPushConstantRange pr{VK_SHADER_STAGE_COMPUTE_BIT, 0, 24};
+        VkPushConstantRange pr{VK_SHADER_STAGE_COMPUTE_BIT, 0, 16};
         VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
         pl.setLayoutCount = 1;
         pl.pSetLayouts = &g->postSetLayout;
@@ -249,53 +223,45 @@ bool EnsurePost(uint32_t w, uint32_t h) {
         ci.layout = g->postLayout;
         const bool ok = vkCreateComputePipelines(c.device, VK_NULL_HANDLE, 1, &ci, nullptr, &g->postPipe) == VK_SUCCESS;
         vkDestroyShaderModule(c.device, mod, nullptr);
-        VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2}, {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 2}};
+        VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1}, {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1}};
         VkDescriptorPoolCreateInfo dp{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-        dp.maxSets = 2;
+        dp.maxSets = 1;
         dp.poolSizeCount = 2;
         dp.pPoolSizes = ps;
         vkCreateDescriptorPool(c.device, &dp, nullptr, &g->postPool);
-        VkDescriptorSetLayout layouts[2] = {g->postSetLayout, g->postSetLayout};
         VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
         ai.descriptorPool = g->postPool;
-        ai.descriptorSetCount = 2;
-        ai.pSetLayouts = layouts;
+        ai.descriptorSetCount = 1;
+        ai.pSetLayouts = &g->postSetLayout;
         VkSamplerCreateInfo sc{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
         sc.magFilter = sc.minFilter = VK_FILTER_LINEAR;
         sc.addressModeU = sc.addressModeV = sc.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        g->postOk = ok && vkAllocateDescriptorSets(c.device, &ai, g->postSets) == VK_SUCCESS &&
+        g->postOk = ok && vkAllocateDescriptorSets(c.device, &ai, &g->postSet) == VK_SUCCESS &&
                     vkCreateSampler(c.device, &sc, nullptr, &g->postSampler) == VK_SUCCESS;
         const auto& o = config::g;
-        fprintf(stderr, "[fenetre] post-traitement %s : anticrénelage %s, netteté %g, luminosité %g, gamma %g, couleur Xbox %s, daltonisme %s\n",
-                g->postOk ? "actif" : "indisponible", o.antiAliasing.c_str(), o.sharpness, o.brightness, o.gamma, o.xboxColor ? "oui" : "non",
+        fprintf(stderr, "[fenetre] post-traitement %s : netteté %g, luminosité %g, gamma %g, daltonisme %s\n",
+                g->postOk ? "actif" : "indisponible", o.sharpness, o.brightness, o.gamma,
                 o.daltonisme.c_str());
     }
     if (!g->postOk) return false;
-    if (g->post[0].width != w || g->post[0].height != h) {
-        for (auto& im : g->post) {
-            if (im.image) c.DestroyImage(im);
-            if (!c.CreateImage(w, h, VK_FORMAT_R8G8B8A8_UNORM,
-                               VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, &im))
-                return g->postOk = false;
-        }
-        // jeu 0 : source -> post[0] (FXAA) ; jeu 1 : (post[0] si FXAA, sinon source) -> post[1]
-        const bool fxaa = config::g.antiAliasing == "fxaa";
-        VkDescriptorImageInfo in[2] = {{g->postSampler, g->source.view, VK_IMAGE_LAYOUT_GENERAL},
-                                       {g->postSampler, fxaa ? g->post[0].view : g->source.view, VK_IMAGE_LAYOUT_GENERAL}};
-        VkDescriptorImageInfo out[2] = {{VK_NULL_HANDLE, g->post[0].view, VK_IMAGE_LAYOUT_GENERAL},
-                                        {VK_NULL_HANDLE, g->post[1].view, VK_IMAGE_LAYOUT_GENERAL}};
-        VkWriteDescriptorSet wr[4] = {};
-        for (int i = 0; i < 4; i++) {
+    if (g->post.width != w || g->post.height != h) {
+        if (g->post.image) c.DestroyImage(g->post);
+        if (!c.CreateImage(w, h, VK_FORMAT_R8G8B8A8_UNORM,
+                           VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, &g->post))
+            return g->postOk = false;
+        const VkDescriptorImageInfo in{g->postSampler, g->source.view, VK_IMAGE_LAYOUT_GENERAL}, out{VK_NULL_HANDLE, g->post.view, VK_IMAGE_LAYOUT_GENERAL};
+        VkWriteDescriptorSet wr[2] = {};
+        for (int i = 0; i < 2; i++) {
             wr[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            wr[i].dstSet = g->postSets[i / 2];
-            wr[i].dstBinding = uint32_t(i % 2);
+            wr[i].dstSet = g->postSet;
+            wr[i].dstBinding = uint32_t(i);
             wr[i].descriptorCount = 1;
-            wr[i].descriptorType = i % 2 ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-            wr[i].pImageInfo = i % 2 ? &out[i / 2] : &in[i / 2];
+            wr[i].descriptorType = i ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            wr[i].pImageInfo = i ? &out : &in;
         }
-        vkUpdateDescriptorSets(c.device, 4, wr, 0, nullptr);
+        vkUpdateDescriptorSets(c.device, 2, wr, 0, nullptr);
         g->ctx->Submit([&](VkCommandBuffer cmd) {
-            for (auto& im : g->post) vk::Context::Transition(cmd, im.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+            vk::Context::Transition(cmd, g->post.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
         });
     }
     return true;
@@ -500,8 +466,14 @@ bool PresentInit(vk::Context* ctx, VkSurfaceKHR surface, std::string* error) {
     vkCreateSemaphore(ctx->device, &si, nullptr, &g->acquired);
     VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
     vkCreateFence(ctx->device, &fi, nullptr, &g->fence);
+    // pool à part : la présentation a son propre fil avec les images intermédiaires (option cadence)
+    VkCommandPoolCreateInfo pci{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+    pci.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+    pci.queueFamilyIndex = ctx->queueFamily;
+    VkCommandPool pool = VK_NULL_HANDLE;
+    if (vk::vkCreateCommandPool(ctx->device, &pci, nullptr, &pool) != VK_SUCCESS) return fail("pool de commandes de présentation");
     VkCommandBufferAllocateInfo ai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
-    ai.commandPool = ctx->pool;
+    ai.commandPool = pool;
     ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
     ai.commandBufferCount = 1;
     vkAllocateCommandBuffers(ctx->device, &ai, &g->cmd);
@@ -547,6 +519,13 @@ void PresentFrameImage(VkImage native, uint32_t w, uint32_t h, uint32_t drawable
     b.srcSubresource = b.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     b.srcOffsets[1] = b.dstOffsets[1] = {int32_t(w), int32_t(h), 1};
     vkCmdBlitImage(cmd, native, VK_IMAGE_LAYOUT_GENERAL, g->source.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_NEAREST);
+    // Proportions de l'image du jeu conservées, centrée
+    const uint32_t W = g->extent.width, H = g->extent.height;
+    uint32_t dw = W, dh = uint32_t(uint64_t(W) * h / w);
+    if (dh > H) { dh = H; dw = uint32_t(uint64_t(H) * w / h); }
+    const int32_t x0 = int32_t((W - dw) / 2), y0 = int32_t((H - dh) / 2);
+    // FSR agrandit seulement : image plus grande que la fenêtre (définition interne x2 en 1080p) -> réduction linéaire
+    const bool fsr = config::g.upscale == "fsr1" && dw && dh && dw > w && dh > h && EnsureFsr(dw, dh);
     // Post-traitement (options [post]) : passes de calcul ; l'étirement part ensuite de leur résultat
     VkImage blitSrc = g->source.image;
     VkImageLayout blitLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
@@ -554,29 +533,22 @@ void PresentFrameImage(VkImage native, uint32_t w, uint32_t h, uint32_t drawable
         vk::Context::Transition(cmd, g->source.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g->postPipe);
         const auto& o = config::g;
-        for (uint32_t pass = o.antiAliasing == "fxaa" ? 0 : 1; pass < 2; pass++) {
-            const uint32_t dalton = o.daltonisme == "protanopie" ? 1 : o.daltonisme == "deuteranopie" ? 2 : o.daltonisme == "tritanopie" ? 3 : 0;
-            struct { uint32_t pass; float sharp, bright, gamma; uint32_t xbox, dalton; } pc{pass, o.sharpness, o.brightness, o.gamma, o.xboxColor ? 1u : 0u, dalton};
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g->postLayout, 0, 1, &g->postSets[pass], 0, nullptr);
-            vkCmdPushConstants(cmd, g->postLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof pc, &pc);
-            vkCmdDispatch(cmd, (w + 7) / 8, (h + 7) / 8, 1);
-            vk::Context::Transition(cmd, g->post[pass].image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);   // barrière
-        }
-        blitSrc = g->post[1].image;
+        const uint32_t dalton = o.daltonisme == "protanopie" ? 1 : o.daltonisme == "deuteranopie" ? 2 : o.daltonisme == "tritanopie" ? 3 : 0;
+        // FSR a sa propre netteté (RCAS) : les deux à la suite rongent les lettres
+        struct { float sharp, bright, gamma; uint32_t dalton; } pc{fsr ? 0 : o.sharpness, o.brightness, o.gamma, dalton};
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g->postLayout, 0, 1, &g->postSet, 0, nullptr);
+        vkCmdPushConstants(cmd, g->postLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof pc, &pc);
+        vkCmdDispatch(cmd, (w + 7) / 8, (h + 7) / 8, 1);
+        vk::Context::Transition(cmd, g->post.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);   // barrière
+        blitSrc = g->post.image;
         blitLayout = VK_IMAGE_LAYOUT_GENERAL;
     } else {
         vk::Context::Transition(cmd, g->source.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
     }
-    // Proportions de l'image du jeu conservées, centrée
-    const uint32_t W = g->extent.width, H = g->extent.height;
-    uint32_t dw = W, dh = uint32_t(uint64_t(W) * h / w);
-    if (dh > H) { dh = H; dw = uint32_t(uint64_t(H) * w / h); }
-    const int32_t x0 = int32_t((W - dw) / 2), y0 = int32_t((H - dh) / 2);
     // Option agrandissement = "fsr1" : EASU (w x h -> dw x dh) puis RCAS, copie 1:1 ensuite (sinon étirement linéaire)
     uint32_t srcW = w, srcH = h;
-    // FSR agrandit seulement : image plus grande que la fenêtre (définition interne x2 en 1080p) -> réduction linéaire
-    if (config::g.upscale == "fsr1" && dw && dh && dw > w && dh > h && EnsureFsr(dw, dh)) {
-        VkImageView srcView = blitSrc == g->source.image ? g->source.view : g->post[1].view;
+    if (fsr) {
+        VkImageView srcView = blitSrc == g->source.image ? g->source.view : g->post.view;
         if (blitLayout != VK_IMAGE_LAYOUT_GENERAL)
             vk::Context::Transition(cmd, blitSrc, blitLayout, VK_IMAGE_LAYOUT_GENERAL);
         VkDescriptorImageInfo in[2] = {{g->fsrSampler, srcView, VK_IMAGE_LAYOUT_GENERAL},
@@ -622,7 +594,7 @@ void PresentFrameImage(VkImage native, uint32_t w, uint32_t h, uint32_t drawable
     vkCmdBlitImage(cmd, blitSrc, blitLayout, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
     const uint32_t e = std::max<uint32_t>(1, g->extent.height / 360);   // 3 en 1080p
     const bool annonce = MaintenantNs() < g_annonceFin.load();
-    const bool texte = annonce && EnsureTexte(g->capture, Francais() ? "Capture effectu\xc3\xa9" "e" : "Screenshot saved", e);
+    const bool texte = annonce && EnsureTexte(g->capture, config::TexteJeu(config::Message::Capture), e);
     static bool dit = false;   // échec signalé une fois par message
     if (annonce && !texte && !dit) fprintf(stderr, "[capture] message « Capture effectuée » impossible (tampon)\n");
     dit = annonce;

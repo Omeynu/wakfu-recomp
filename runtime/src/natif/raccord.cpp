@@ -16,6 +16,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <unordered_map>
 #include <vector>
@@ -25,6 +26,7 @@
 #include "platform.h"
 #include "natif/device.h"
 #include "natif/interfaces.h"
+#include "natif/journal.h"
 #include "natif/sommets.h"
 #include "natif/tampons.h"
 #include "natif/textures.h"
@@ -35,11 +37,13 @@ using namespace wk::vk;
 
 constexpr uint32_t kEchantillonneurs = 16;      // registres d'échantillonneur lus par les shaders (0 à 8 dans ce jeu)
 constexpr VkDeviceSize kAnneau = 32ull << 20;   // constantes par lot (≈ 8,5 Ko par draw au pire)
-constexpr uint32_t kJeux = 4096;                // jeux de descripteurs par lot (2 par changement de textures)
+constexpr VkDeviceSize kAnneauInter = 64ull << 20;   // constantes des images intermédiaires, par lot (cadence > 60)
+constexpr uint32_t kJeux = 8192;                // jeux de descripteurs par lot (2 par changement de textures)
 
 // Empreintes des shaders créés (fil du jeu -> fil natif)
 std::mutex g_mu;
 std::unordered_map<uint32_t, uint64_t> g_empreintes;
+std::unordered_map<uint32_t, int> g_matrices;   // MatricesVs, par objet VS
 std::atomic<uint32_t> g_traduits{0};   // SPIR-V créés pendant la partie (Module réessaie alors les absents)
 
 struct Tampon { VkBuffer buf = VK_NULL_HANDLE; VkDeviceMemory mem = VK_NULL_HANDLE; uint8_t* map = nullptr; VkDeviceAddress adr = 0; };
@@ -70,6 +74,8 @@ struct Etat {
     uint32_t traduits = 0;                                    // g_traduits lors du dernier ménage des absents
     Tampon anneaux[2], zero;
     VkDeviceSize pos[2]{};
+    Tampon inter[2];   // créés à la première image intermédiaire
+    VkDeviceSize posInter[2]{};
     VkDescriptorPool pools[2]{};
     uint32_t slot = 0, image = UINT32_MAX;
     std::unordered_map<uint64_t, VkSampler> echantillonneurs;
@@ -520,25 +526,51 @@ void ShaderCree(uint32_t objet, uint32_t conteneur) {
             }
         }
     }
+    // noms de la table de constantes, terminés par un zéro (« matVP », « matW », « matWVP »)
+    const std::string_view texte(reinterpret_cast<const char*>(Host(conteneur)), size_t(taille));
+    const auto a = [&](std::string_view nom) { return texte.find(nom) != texte.npos; };
+    const int matrices = !(entete & 1) ? 0 : a({"\0matWVP\0", 8}) ? 1 : a({"\0matVP\0", 7}) && a({"\0matW\0", 6}) ? 2 : 0;
     std::lock_guard<std::mutex> l(g_mu);
     g_empreintes[objet] = h;
+    g_matrices[objet] = matrices;
+}
+
+int MatricesVs(uint32_t vs) {
+    std::lock_guard<std::mutex> l(g_mu);
+    auto i = g_matrices.find(vs);
+    return i == g_matrices.end() ? 0 : i->second;
+}
+VkDeviceAddress AdresseConstantesVs() { return e.adrVs; }
+uint32_t PlaceBlocs() {
+    static bool impossible = false;
+    if (!e.inter[e.slot].map && (impossible = impossible || !CreerTampon(kAnneauInter, 0, &e.inter[e.slot]))) return 0;
+    return uint32_t((kAnneauInter - e.posInter[e.slot]) / kBloc);
+}
+VkDeviceAddress EcrireBloc(const void* p) {
+    const VkDeviceSize at = e.posInter[e.slot];
+    memcpy(e.inter[e.slot].map + at, p, kBloc);
+    e.posInter[e.slot] = at + kBloc;
+    return e.inter[e.slot].adr + at;
 }
 
 void ShaderVu(uint32_t, bool) {}
 
-void NouveauLot(uint32_t slot, uint32_t image) {
-    if (image != e.image) ::natif::BuffersBeginFrame(image);   // une fois par image (un lot de relecture peut suivre)
-    TexturesLot(image);
-    e.image = image;
-    e.slot = slot & 1;
-    e.pos[e.slot] = 0;
-    e.adrVs = e.adrPs = e.adrPartage = 0;
-    e.jeux[0] = e.jeux[1] = VK_NULL_HANDLE;
+void OublierLiaisons() {
     e.jeuxLies[0] = e.jeuxLies[1] = VK_NULL_HANDLE;
     memset(e.pushLie, 0, sizeof e.pushLie);
     memset(e.vbLie, 0, sizeof e.vbLie);
     e.ibLie = VK_NULL_HANDLE;
     e.ibTypeLie = VK_INDEX_TYPE_MAX_ENUM;
+}
+void NouveauLot(uint32_t slot, uint32_t image) {
+    if (image != e.image) ::natif::BuffersBeginFrame(image);   // une fois par image (un lot de relecture peut suivre)
+    TexturesLot(image);
+    e.image = image;
+    e.slot = slot & 1;
+    e.pos[e.slot] = e.posInter[e.slot] = 0;
+    e.adrVs = e.adrPs = e.adrPartage = 0;
+    e.jeux[0] = e.jeux[1] = VK_NULL_HANDLE;
+    OublierLiaisons();
     for (auto& m : e.memo) m.ech = VK_NULL_HANDLE;
     if (e.pools[e.slot]) vkResetDescriptorPool(e.vk->device, e.pools[e.slot], 0);
 }

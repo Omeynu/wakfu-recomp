@@ -15,6 +15,7 @@
 #include <set>
 #include <string>
 #include <vector>
+#include <rl_achievements.h>
 #include "../config.h"
 #include "../processus.h"
 #ifdef WAKFU_HAS_SHADERGEN
@@ -25,6 +26,7 @@
 #include "stub.h"
 #include "sync.h"
 #include "window.h"
+#include "xdbf.h"
 #include "xma.h"
 
 using namespace wk;
@@ -423,72 +425,92 @@ void XmpReply(uint32_t message, uint32_t buf) {
         default: break;                                             // « Set… » : rien à rendre
     }
 }
-// Nom du succès `id` : ressource XDBF du titre (section XACH -> chaîne de la table de la langue du jeu, sinon de
-// l'anglais). Vide si absent. Lectures bornées à la ressource.
-std::string NomSucces(uint32_t id) {
+// Ressource XDBF du titre (succès, textes) ; {nullptr, 0} si elle manque.
+std::pair<const uint8_t*, size_t> Xdbf() {
     bool found = false;
     const uint32_t ri = XexHeaderField(0x000002FF, &found);
-    if (!found) return "";
-    for (uint32_t i = 0, n = (Ld32(ri) - 4) / 16; i < n && i < 64; i++) {
-        const uint32_t a = Ld32(ri + 4 + 16 * i + 8), fin = a + Ld32(ri + 4 + 16 * i + 12);
-        if (fin < a + 24 || Ld32(a) != 0x58444246) continue;   // « XDBF »
-        const uint32_t nEnt = Ld32(a + 8), nLibre = Ld32(a + 16), base = a + 24 + nEnt * 18 + nLibre * 8;
-        if (nEnt > 4096 || nLibre > 4096 || base > fin) continue;
-        auto bloc = [&](uint16_t section, uint64_t cle, uint32_t* p, uint32_t* t) {   // en-tête de 14 octets lisible
-            for (uint32_t k = 0; k < Ld32(a + 12) && k < nEnt; k++) {
-                const uint32_t e = a + 24 + k * 18;
-                if (Ld16(e) != section || Ld64(e + 2) != cle) continue;
-                *p = base + Ld32(e + 10), *t = Ld32(e + 14);
-                return *p >= base && *p <= fin && *t >= 14 && *t <= fin - *p;
-            }
-            return false;
-        };
-        uint32_t p, t;
-        if (!bloc(1, 0x58414348, &p, &t)) return "";   // « XACH » : 14 octets d'en-tête, entrées de 0x24 octets
-        uint16_t etiquette = 0;
-        for (uint32_t k = 0, nb = Ld16(p + 12); k < nb && 14 + (k + 1) * 0x24 <= t; k++)
-            if (Ld16(p + 14 + k * 0x24) == id) etiquette = Ld16(p + 14 + k * 0x24 + 2);
-        const int langue = config::LangueXbox(config::g.langue, config::LangueSysteme());
-        for (int l : {langue, 1}) {   // « XSTR » de la langue : 14 octets d'en-tête, puis {id, longueur, UTF-8}
-            if (!etiquette || !bloc(3, uint64_t(l), &p, &t)) continue;
-            for (uint32_t k = 0, nb = Ld16(p + 12), o = 14; k < nb && o + 4 <= t; k++) {
-                const uint16_t sid = Ld16(p + o), lg = Ld16(p + o + 2);
-                if (o + 4 + lg > t) break;
-                if (sid == etiquette) return std::string(reinterpret_cast<const char*>(g_base + p + o + 4), lg);
-                o += 4 + lg;
-            }
+    if (found)
+        for (uint32_t i = 0, n = (Ld32(ri) - 4) / 16; i < n && i < 64; i++) {
+            const uint32_t a = Ld32(ri + 4 + 16 * i + 8), taille = Ld32(ri + 4 + 16 * i + 12);
+            if (taille < 24 || taille > (16u << 20) || Ld32(a) != 0x58444246) continue;   // « XDBF »
+            return {g_base + a, taille};
         }
-        return "";
-    }
+    return {nullptr, 0};
+}
+int LangueJeu() { return config::LangueXbox(config::g.langue, config::LangueSysteme()); }
+// Succès du titre dans la langue du jeu, lus une fois.
+const std::vector<xdbf::Succes>& ListeSucces() {
+    static const std::vector<xdbf::Succes> liste = xdbf::Lire(Xdbf().first, Xdbf().second, LangueJeu());
+    return liste;
+}
+std::string NomSucces(uint32_t id) {
+    for (const auto& s : ListeSucces())
+        if (s.id == id) return s.titre;
     return "";
 }
-// Succès `id` débloqué par le jeu : journal et, option notifications_succes, « Succès débloqué : <nom> » 4 s ;
-// succès déjà notés dans <données>/succes.txt : journal seulement.
+std::set<uint32_t> SuccesNotes() {   // <données>/succes.txt
+    std::set<uint32_t> s;
+    std::ifstream f(g_dataDir + "/succes.txt");
+    for (uint32_t v; s.size() < 256 && f >> v;) s.insert(v);
+    return s;
+}
+// RecompLauncher (Recomp Achievements, third_party/rl-achievements) : seulement s'il a lancé le jeu (RL_SESSION,
+// canal local) ; sinon rien. Au premier appel : liste native, puis succès déjà notés comme « antérieurs ».
+bool Lanceur() {
+    static const bool actif = [] {
+        const char* session = getenv("RL_SESSION");
+        if (!session || !*session) return false;
+        for (const auto& s : ListeSucces())
+            rl_ach_native_define(s.id, s.titre.c_str(), s.description.c_str(), s.points);
+        const int ok = rl_ach_init("x360", nullptr, nullptr);
+        const auto notes = SuccesNotes();
+        for (uint32_t id : notes) rl_ach_native_earlier(id);
+        fprintf(stderr, "[succes] RecompLauncher : %s, %zu succès déclarés, %zu antérieurs\n",
+                ok ? "connecté" : "pas encore joignable", ListeSucces().size(), notes.size());
+        return true;
+    }();
+    return actif;
+}
+// Succès `id` débloqué par le jeu : journal, RecompLauncher et, option notifications_succes (sauf si le lanceur
+// affiche le sien), « Succès débloqué : <nom> » 4 s ; succès déjà notés dans <données>/succes.txt : journal seulement.
 void Succes(uint32_t id) {
     static std::mutex m;
     std::lock_guard<std::mutex> lock(m);
-    const std::string fichier = g_dataDir + "/succes.txt";
-    static std::set<uint32_t> vus = [&] {
-        std::set<uint32_t> s;
-        std::ifstream f(fichier);
-        for (uint32_t v; f >> v;) s.insert(v);
-        return s;
-    }();
+    const bool lanceur = Lanceur();   // avant la note : les antérieurs ne contiennent pas celui-ci
+    static std::set<uint32_t> vus = SuccesNotes();
     const std::string nom = NomSucces(id);
     if (!vus.insert(id).second) { fprintf(stderr, "[succes] %u « %s » : déjà débloqué\n", id, nom.c_str()); return; }
-    std::ofstream(fichier, std::ios::app) << id << "\n";
-    fprintf(stderr, "[succes] %u « %s » débloqué%s\n", id, nom.c_str(), config::g.notificationsSucces ? " (notification)" : "");
+    std::ofstream(g_dataDir + "/succes.txt", std::ios::app) << id << "\n";
+    if (lanceur) rl_ach_native(id);
+    const bool bandeau = config::g.notificationsSucces && !(lanceur && rl_ach_quiet_toasts());
+    fprintf(stderr, "[succes] %u « %s » débloqué%s\n", id, nom.c_str(), bandeau ? " (notification)" : "");
 #ifdef WAKFU_HAS_SHADERGEN
-    const bool fr = config::LangueXbox(config::g.langue, config::LangueSysteme()) == 4;
-    if (config::g.notificationsSucces)
-        gpu::AnnoncerSucces(std::string(fr ? "Succ\xc3\xa8s d\xc3\xa9" "bloqu\xc3\xa9" : "Achievement unlocked") +
-                            (nom.empty() ? "" : (fr ? " : " : ": ") + nom));
+    const bool fr = LangueJeu() == 4;
+    if (bandeau) gpu::AnnoncerSucces(std::string(config::TexteJeu(config::Message::Succes)) + (nom.empty() ? "" : (fr ? " : " : ": ") + nom));
 #endif
+}
+// XUserSetContext du joueur 1 -> « en train de jouer » de RecompLauncher. Contextes du jeu (XDBF) : présence
+// (0x8001 : 0 inactif, 1 en jeu, 2 menus) et mode (0x800B : solo, coopération, puis les mêmes en mode Déesse).
+void Presence(uint32_t contexte, uint32_t valeur) {
+    static std::mutex m;
+    static uint32_t presence = UINT32_MAX, mode = 0;
+    if (contexte != 0x8001 && contexte != 0x800B) return;
+    std::lock_guard<std::mutex> lock(m);
+    (contexte == 0x8001 ? presence : mode) = valeur;
+    if (presence > 2 || !Lanceur()) return;
+    constexpr uint16_t kPresence[3] = {89, 3, 150}, kModes[4] = {87, 86, 124, 123};   // numéros des textes XDBF
+    const auto [res, taille] = Xdbf();
+    std::string texte = xdbf::Chaine(res, taille, LangueJeu(), kPresence[presence]);
+    if (const size_t p = texte.find("{c32779}"); p != std::string::npos)
+        texte.replace(p, 8, mode < 4 ? xdbf::Chaine(res, taille, LangueJeu(), kModes[mode]) : "");
+    if (!texte.empty()) rl_ach_presence(texte.c_str());   // envoyé seulement s'il change
 }
 uint32_t XMsgResult(uint32_t app, uint32_t message, uint32_t buf = 0) {
     if (app == 0xFA) { XmpReply(message, buf); return 0; }
     static const char* essai = getenv("WAKFU_SUCCES_ESSAI");   // test : succès n° donné, au premier message XMsg
     if (essai) Succes(uint32_t(atoi(essai))), essai = nullptr;
+    // XGI XUserSetContext : tampon {utilisateur, …, +16 contexte, +20 valeur}
+    if (app == 0xFB && message == 0x000B0006 && buf && Ld32(buf) == 0) Presence(Ld32(buf + 16), Ld32(buf + 20));
     // XGI XUserWriteAchievements : tampon {nombre, XUSER_ACHIEVEMENT* {utilisateur, id}}
     if (app == 0xFB && message == 0x000B0008 && buf)
         for (uint32_t i = 0, nb = Ld32(buf), tab = Ld32(buf + 4); i < nb && i < 64 && tab; i++) Succes(Ld32(tab + 8 * i + 4));
@@ -503,6 +525,10 @@ uint32_t XMsgResult(uint32_t app, uint32_t message, uint32_t buf = 0) {
     return 0xC0000001;
 }
 }  // namespace
+namespace wk {
+void SuccesImage() { if (Lanceur()) rl_ach_frame(); }   // une fois par image (VdSwap)
+void SauvegardeChargee() { if (Lanceur()) rl_ach_save_loaded(); }
+}  // namespace wk
 WK_IMPORT(XMsgStartIORequest) {
     WK_TRACE(XMsgStartIORequest);
     // (application, message, XOVERLAPPED*, tampon, taille)

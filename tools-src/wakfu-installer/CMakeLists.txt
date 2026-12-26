@@ -1,6 +1,6 @@
 # Lanceur WakfuRecomp (Windows : WakfuRecomp.exe, packaging/windows/build-installer.sh ; Linux : WakfuRecomp,
 # packaging/linux/build-paquet.sh). Tests : test_gen_imports (comparé à runtime/tools/gen_imports.py), test_suppression, test_migration, test_secours.
-# Lanceur : -Dzstd_DIR (bibliothèque statique), -DIMGUI_DIR (Dear ImGui), -DINTER_DIR (Inter-*.ttf),
+# Lanceur : -Dzstd_DIR (bibliothèque statique), -DIMGUI_DIR (Dear ImGui),
 #           -DXENONRECOMP_DIR (TinySHA1, toml++ et xxHash de ses sous-modules) ; Windows : -DSDL3_DIR (statique),
 #           Linux : SDL3 et zlib du système, Clang (#embed).
 cmake_minimum_required(VERSION 3.20)
@@ -11,10 +11,11 @@ add_executable(test_suppression test_suppression.cpp suppression.cpp)
 target_include_directories(test_suppression PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../wakfu-prepare)   # xiso.h (constantes)
 add_executable(test_migration test_migration.cpp suppression.cpp)
 target_include_directories(test_migration PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../wakfu-prepare)
+add_executable(test_textes test_textes.cpp textes.cpp)
 add_executable(test_secours test_secours.cpp suppression.cpp)
 target_include_directories(test_secours PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../wakfu-prepare)
 set(IMGUI_DIR "" CACHE PATH "Sources de Dear ImGui")
-set(INTER_DIR "" CACHE PATH "Dossier contenant Inter-Regular.ttf et Inter-SemiBold.ttf")
+set(POLICES ${CMAKE_CURRENT_SOURCE_DIR}/polices)   # Almendra et Alegreya Sans (OFL 1.1, Google Fonts)
 set(XENONRECOMP_DIR "" CACHE PATH "Racine du clone XenonRecomp")
 if(NOT IMGUI_DIR)
     return()   # tests seulement
@@ -29,7 +30,7 @@ if(WIN32)
     enable_language(RC)
     find_package(SDL3 CONFIG REQUIRED)
     add_executable(wakfu-installer ${SOURCES} wakfu-installer.rc)
-    target_include_directories(wakfu-installer PRIVATE $<$<COMPILE_LANGUAGE:RC>:${INTER_DIR}>)
+    target_include_directories(wakfu-installer PRIVATE $<$<COMPILE_LANGUAGE:RC>:${POLICES}>)
     target_link_libraries(wakfu-installer PRIVATE zstd::libzstd_static SDL3::SDL3-static comdlg32 ole32 windowscodecs uuid)
     # Application à fenêtre (pas de console au double-clic) ; la ligne de commande ouvre ou rejoint une console.
     target_link_options(wakfu-installer PRIVATE -static -municode -mwindows)
@@ -38,7 +39,7 @@ else()
     find_package(ZLIB REQUIRED)   # lecture des images PNG du jeu
     add_executable(wakfu-installer ${SOURCES})
     set_target_properties(wakfu-installer PROPERTIES OUTPUT_NAME WakfuRecomp)
-    target_compile_options(wakfu-installer PRIVATE -Wno-c23-extensions --embed-dir=${INTER_DIR})   # #embed des polices
+    target_compile_options(wakfu-installer PRIVATE -Wno-c23-extensions --embed-dir=${POLICES})   # #embed des polices
     target_link_libraries(wakfu-installer PRIVATE zstd::libzstd_static SDL3::SDL3 ZLIB::ZLIB)
 endif()
 target_include_directories(wakfu-installer PRIVATE

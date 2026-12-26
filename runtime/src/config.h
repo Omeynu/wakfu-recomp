@@ -8,6 +8,7 @@
 
 namespace wk::config {
 
+constexpr int kCadenceEcran = -1;            // cadence = "ecran" : fréquence de l'écran de la fenêtre, lue à son ouverture
 struct Config {
     // [video]
     int width = 1280, height = 720;          // taille de la fenêtre (mode fenêtré)
@@ -15,21 +16,18 @@ struct Config {
     int screen = 0;                          // écran (index SDL) de la fenêtre
     std::optional<int> posX, posY;           // position dans l'écran (mémorisée à la fermeture) ; absente : centrée
     bool vsync = false;                      // synchronisation verticale (sinon MAILBOX / IMMEDIATE)
-    int fpsLimit = 0;                        // limite d'images par seconde (0 = aucune)
-    bool showFps = false;                    // images par seconde dans le titre de la fenêtre
+    int cadence = 60;                        // images affichées par seconde (60 à 960, 0 = illimitée, kCadenceEcran) ; pas 60 : images intermédiaires
     std::string gpu;                         // partie du nom du GPU Vulkan voulu (vide = automatique)
     std::string msaa = "auto";               // multi-échantillonnage demandé par le jeu : auto | active | desactive | 2x | 4x | 8x
-    int renderScale = 1;                     // définition interne : cibles de rendu ×1 à ×4 (1280x720 à 5120x2880)
+    float renderScale = 1;                   // définition interne : cibles de rendu ×1, ×1,5, ×2, ×3 ou ×4 (1280x720 à 5120x2880)
     int anisotropy = 1;                      // filtrage anisotrope des textures : 1 (désactivé), 2, 4, 8, 16
     bool anticrenelageTransparence = false;  // alpha-to-coverage des draws à test alpha quand le MSAA est actif
     std::string ombres = "origine";          // définition de la cible de l'ombre (zone 1) : origine | x2 | x4, en plus de renderScale
     // [post] (image affichée seulement ; les défauts ne changent rien)
-    std::string antiAliasing = "aucun";      // aucun | fxaa (passe finale)
     std::string upscale = "lineaire";        // lineaire | fsr1 : agrandissement de l'image du jeu vers la fenêtre
     float sharpness = 0.0f;                  // netteté AMD CAS (0 = désactivée, 1 = maximale)
     float brightness = 1.0f;                 // multiplicateur de luminosité (0,5 à 2)
     float gamma = 1.0f;                      // gamma de sortie (0,5 à 3 ; > 1 éclaircit les tons moyens)
-    bool xboxColor = false;                  // image lue comme codée par la courbe PWL du Xenos, réencodée en sRGB
     std::string daltonisme = "aucun";        // aucun | protanopie | deuteranopie | tritanopie : correction des couleurs
     // [audio]
     float volume = 1.0f;                     // volume général (0 à 1), appliqué au mixage hôte
@@ -48,6 +46,7 @@ struct Config {
     bool console = false;                    // Windows : console du journal (sinon journal dans <données>/journal.log)
     std::string captureKey = "F12";         // touche de capture d'écran (nom SDL) : PNG dans <données>/captures/
     bool afficherPerfs = false;              // img/s, GPU et CPU (fil natif) par image en haut à droite de l'image
+    std::string perfKey = "F3";             // touche (nom SDL) qui affiche ou masque ce cadre en jeu
     bool notificationsSucces = true;         // « Succès débloqué : <nom> » affiché 4 s (journal dans tous les cas)
     // [jeu]
     std::string langue = "auto";             // auto (langue du système) | fr | en | de | es | it | ja
@@ -74,6 +73,9 @@ std::string Prereglage(const Config& c);   // préréglage dont *c a les valeurs
 // Langue du jeu : code XC_LANGUAGE (1 anglais, 2 japonais, 3 allemand, 4 français, 5 espagnol, 6 italien).
 // « auto » : `systeme` (« fr_FR », « de-DE »…) si le jeu a cette langue, sinon anglais.
 int LangueXbox(const std::string& choix, const std::string& systeme);
+// Messages affichés pendant le jeu, dans sa langue ; japonais : anglais (la police des messages n'a pas ses caractères)
+enum class Message { Capture, Succes, ImagesParSeconde };
+const char* TexteJeu(Message m);
 std::string LangueSysteme();   // Windows : GetUserDefaultLocaleName ; ailleurs : LC_ALL, LC_MESSAGES, LANG
 extern const char* const kControls[];   // noms des commandes de [touches], terminé par nullptr
 extern const char* const kPadControls[];   // boutons du jeu de [manette], terminé par nullptr

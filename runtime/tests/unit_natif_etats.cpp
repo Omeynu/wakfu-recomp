@@ -31,6 +31,13 @@ int main() {
     VERIFIE(vp[0] == 1 && vp[2] == 2560 && vp[3] == 1440 && vp[4] == 0 && vp[5] == 1);
     VERIFIE(PointX(256u << 16 | 128, 2) == 512 && PointY(256u << 16 | 128, 2) == 256 && PointY(0xFFFF, 1) == 0xFFFF);
 
+    // ×1,5 : même arrondi partout (bords voisins confondus), taille invitée retrouvée même impaire
+    VERIFIE(Mise(80, 1.5f) == 120 && Mise(45, 1.5f) == 67 && PointY(45, 1.5f) == 67);
+    for (uint32_t g = 1; g <= 2048; g++) VERIFIE(Invite(Mise(int32_t(g), 1.5f), 1.5f) == g);
+    int32_t bande[4] = {0, 0, 321, 45};
+    AgrandirRect(bande, 1.5f);
+    VERIFIE(bande[2] == Mise(321, 1.5f) && bande[3] == 67);
+
     // Défauts D3D : ZENABLE, ZWRITEENABLE, ZFUNC LESSEQUAL ; pas de mélange ; masque 0xF ; pas de culling
     RegsEtat r;
     r.depthControl = 0x36;

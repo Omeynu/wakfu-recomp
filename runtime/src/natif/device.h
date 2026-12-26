@@ -11,6 +11,8 @@
 namespace wk::vk { struct Context; }
 namespace wk::natif {
 struct Instantane;
+struct Rendre;
+using InstantanePtr = std::unique_ptr<Instantane, Rendre>;   // interfaces.h
 
 // Fil du CP, après window::Open (extensions de surface) : contexte Vulkan du rendu ; sans lui, rien n'est rendu.
 bool InitialiserVulkan(std::string* erreur);
@@ -40,7 +42,7 @@ void Resoudre(uint32_t flags, uint32_t rect, uint32_t tex, uint32_t point, uint3
 void Relever(uint32_t dev, Instantane* d);
 // `d` : champs du draw remplis par le crocheteur ; le reste est lu dans le device. UP : données invitées à recopier.
 // dev nul : état déjà relevé par Relever (BeginVertices XUI, sommets écrits avant EndVertices).
-void Dessiner(uint32_t dev, std::unique_ptr<Instantane> d, uint32_t sommetsUP, uint32_t indicesUP);
+void Dessiner(uint32_t dev, InstantanePtr d, uint32_t sommetsUP, uint32_t indicesUP);
 void Echange(uint32_t frontTex);
 // Le CP a atteint le swap `n` (calé sur le vblank) : l'image native n peut être présentée.
 void SwapCp(uint32_t n);

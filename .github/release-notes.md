@@ -1,16 +1,17 @@
-## What's new in v0.1.6
+## What's new in v1.0.0
 
-- **Controller remapping**: a new *Controller* tab in the launcher (click a line, press a button; Reset), also on
-  the game's RecompLauncher page. Works for both players.
-- **PlayStation button icons**: Auto / Xbox / PlayStation. The cross, circle, square and triangle are drawn by the
-  project (no Sony artwork); the controller picture, sticks and D-pad stay Xbox.
-- **Performance overlay** (frames per second, GPU and CPU time) and **achievement notifications**
-  ("Achievement unlocked: <name>").
-- **Colour-blind filter** (protanopia, deuteranopia, tritanopia) and **transparency anti-aliasing** (MSAA).
-- **SDL3** for the game and the launcher. On Linux, the launcher builds SDL3 itself when your distribution has no
-  package; on Wayland the window position is no longer overwritten.
-- Fixes: MSAA "On" is now shown as 4x in RecompLauncher; FSR is only used to enlarge the image (a larger internal
-  resolution is scaled down smoothly); a button cleared in RecompLauncher now means "none".
+- **More than 60 fps, at normal speed.** 75 to 360 fps, your screen's own rate, or no limit. Camera, characters and their animations
+  are smoother, and **the game no longer runs faster above 60 fps**.
+- **Clean text.** A recompilation bug left holes in the game's letters. It is fixed, and above 720p the text is redrawn at full
+  resolution.
+- **1080p and 2880p rendering**, besides 720p, 1440p and 2160p.
+- **New launcher**, in the style of the game, usable with a controller and translated into the game's six languages. Only the
+  settings that matter are left; the others are still in `config.toml`.
+- **RecompLauncher:** achievements and what you are playing appear on the game's page.
+- **In game:** F3 shows performance, Alt+Enter switches to full screen, and messages use the game's own font.
+- Sharpening no longer damages white text. FXAA, the Xbox colour curve, the frame rate cap and the frame rate in the title bar are gone.
+
+The game's code has changed: the first start after this update recompiles the game.
 
 **No game files are included.** You need your own copy of Islands of Wakfu (XBLA, title `584109AA`) and its title update 2.
 

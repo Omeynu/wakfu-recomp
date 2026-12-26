@@ -17,6 +17,8 @@
   <span> · </span>
   <a href="docs/install.md">Install guide</a>
   <span> · </span>
+  <a href="docs/features.md">Features and performance</a>
+  <span> · </span>
   <a href="docs/faq.md">FAQ</a>
   <span> · </span>
   <a href="BUILDING.md">Build from source</a>
@@ -47,18 +49,18 @@ graphics card with Vulkan 1.3. The [install guide](docs/install.md) covers the r
 
 ## What you get
 
-- **Native graphics.** The game's Direct3D calls are drawn with Vulkan, up to 2160p, with MSAA, anisotropic filtering and
-  optional AMD FSR 1 upscaling.
+- **Native graphics.** The game's Direct3D calls are drawn with Vulkan, up to 2880p, with sharp text, MSAA and optional
+  AMD FSR 1 upscaling.
 - **Smooth above 60 fps, at normal speed.** Pick 120, 144, 165, 240 fps or more, match your screen, or remove the limit. The
   camera, characters and their animations get smoother. **The game never runs faster:** see
   [how it works](docs/faq.md#does-a-higher-frame-rate-speed-up-the-game).
 - **Local co-op** for two players, with controllers or a keyboard that you can remap.
-- **Six languages:** English, French, German, Spanish, Italian and Japanese.
-- **Your settings:** windowed, borderless or full screen, frame rate counter, skippable intro logos.
+- **Six languages** for the game and its launcher: English, French, German, Spanish, Italian and Japanese.
+- **A launcher that works with a controller**, with the settings that matter and presets for the rest.
 - **One file to run.** The Windows installer includes everything it needs.
 
 The game runs from the intro videos to the first area, with saves. Performance depends on the PC: see
-[how well it runs](docs/faq.md#how-well-does-it-run).
+[measured results](docs/features.md#performance).
 
 ## How it works
 

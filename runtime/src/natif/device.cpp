@@ -18,6 +18,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -28,6 +29,7 @@
 #include "guest.h"
 #include "natif/etats.h"
 #include "natif/interfaces.h"
+#include "natif/journal.h"
 #include "natif/tampons.h"
 #include "platform.h"
 #include "quit.h"
@@ -78,14 +80,19 @@ struct Commande {
     bool avecRect = false;
     float couleur[4]{};
     float z = 0;
-    std::unique_ptr<Instantane> draw;
+    InstantanePtr draw;
     std::function<void()> rappel;   // Rappel
 };
 
 // --- File (fil du jeu -> fil natif) ---
 std::mutex g_mutex;
-std::condition_variable g_cv, g_cvEchange;
+std::condition_variable g_cv, g_cvEchange, g_cvPresentation;   // une par fil : g_cv est réveillée par notify_one
 std::deque<Commande> g_file;
+// Draws gardés ici puis envoyés par paquets : un seul passage par le verrou partagé avec le fil natif. Toute autre commande
+// (d'un autre fil aussi : barrières du CP) envoie d'abord le paquet, l'ordre est gardé. Verrous : g_paquetMutex puis g_mutex.
+std::mutex g_paquetMutex;
+std::vector<Commande> g_paquet;
+constexpr size_t kPaquet = 64;
 int g_echangesEnAttente = 0;
 uint64_t g_echangesEnvoyes = 0, g_echangesFaits = 0;   // Vider
 // Présentation calée sur le swap du CP (vblank synthétique), comme le swap matériel, et non sur l'appel Swap du jeu
@@ -110,6 +117,8 @@ void Envoyer(Commande&& c) {
     std::call_once(g_lance, [] { std::thread(Boucle).detach(); });
     const bool rendu = c.op == Op::Effacer || c.op == Op::Resoudre || c.op == Op::Dessiner || c.op == Op::Echange;
     if (rendu && !g_vk.load()) return;   // sans contexte Vulkan : pas de rendu
+    std::unique_lock<std::mutex> p(g_paquetMutex);
+    if (c.op == Op::Dessiner && g_paquet.size() + 1 < kPaquet) { g_paquet.push_back(std::move(c)); return; }
     std::unique_lock<std::mutex> l(g_mutex);
     if (!g_vk.load() && (rendu || c.op == Op::Rappel)) {   // fil natif arrêté entre-temps (Boucle) : rien en vol
         if (c.op == Op::Rappel) c.rappel();
@@ -118,7 +127,10 @@ void Envoyer(Commande&& c) {
     if (c.op == Op::Echange) {
         g_echangesEnAttente++;
         g_echangesEnvoyes++;
+        for (Commande& x : g_paquet) g_file.push_back(std::move(x));
+        g_paquet.clear();
         g_file.push_back(std::move(c));
+        p.unlock();
         g_cv.notify_one();
         // au plus 2 images d'avance (mémoire de la file bornée)
         const auto t0 = Horloge::now();
@@ -128,6 +140,8 @@ void Envoyer(Commande&& c) {
     }
     // le fil natif n'attend que sur une file vide : un réveil par paquet, pas par commande
     const bool vide = g_file.empty();
+    for (Commande& x : g_paquet) g_file.push_back(std::move(x));
+    g_paquet.clear();
     g_file.push_back(std::move(c));
     if (vide) g_cv.notify_one();
 }
@@ -160,7 +174,7 @@ struct ImageNative {
     uint32_t formatInvite = 0;
     VkImageView lecture = VK_NULL_HANDLE;   // vue échantillonnable (profondeur seule pour D/S, sinon img.view)
     bool resolue = false;                   // écrite par un resolve natif : servie aux draws natifs
-    uint32_t echelle = 1;                   // pixels natifs par pixel invité (echelle_rendu)
+    float echelle = 1;                      // pixels natifs par pixel invité (echelle_rendu)
 };
 // Causes des resolves non faits (ligne [natif N])
 enum Cause { kSansSource, kMip, kCreation, kVide, kFormats, kProfMsaa, kCauses };
@@ -178,6 +192,9 @@ struct Natif {
     vk::Context* vk = nullptr;
     VkCommandPool pool = VK_NULL_HANDLE;
     VkCommandBuffer cmds[2]{}, envois[2]{};   // envois : copies des tampons, soumises avant cmds
+    std::vector<std::pair<VkCommandBuffer, VkCommandBuffer>> morceaux[2];   // paires (cmds, envois) d'un lot coupé (Couper)
+    size_t morceau = 0;                       // paire en cours
+    uint64_t mis = 0, misSlot[2]{};           // morceaux confiés au fil d'envoi ; dernier de chaque lot
     VkFence fences[2]{};
     int slot = 0;
     bool enregistre = false;
@@ -189,12 +206,13 @@ struct Natif {
     uint32_t passeRt[4]{}, passeDs = 0;
     bool passeSansDs = false;   // profondeur d'une autre échelle que la couleur (cible d'ombre agrandie) : non attachée
     VkExtent2D zone{};
-    uint32_t passeEchelle = 1;   // échelle des cibles de la passe ouverte (viewport, scissor, effacements)
+    float passeEchelle = 1;      // échelle des cibles de la passe ouverte (viewport, scissor, effacements)
     std::unordered_map<uint64_t, VkPipeline> pipelines;
     uint32_t image = 0;
-    uint32_t echelle = 1;   // définition interne (config echelle_rendu) : cibles natives ×echelle, tailles invitées inchangées
+    float echelle = 1;      // définition interne (config echelle_rendu) : cibles natives ×echelle, tailles invitées inchangées
     uint32_t ombres = 1;    // option ombres : cible de l'ombre (512x512 sans MSAA) ×ombres en plus de ×echelle
     uint32_t versionTextures = 0;
+    uint32_t imageLot = UINT32_MAX;   // image du dernier lot ouvert
     // état dynamique (même liste pour tous les pipelines) et pipeline liés dans n.cmds : non réémis s'ils ne changent pas
     struct Dynamique {
         VkViewport v;
@@ -213,6 +231,8 @@ struct Natif {
     bool mesure[2]{};
     double gpuMs = 0, gpuTotal = 0;   // gpuTotal : jamais remis à zéro (option afficher_perfs)
     uint32_t lots = 0;
+    double gpuDernier = 0;   // ms, dernier lot fini
+    uint32_t intercalees = 0, sansPlace = 0;   // images intermédiaires, et non faites faute de place, sur 60 images
     double cpu0 = 0;   // ms (platform::ThreadCpuMs)
     double attenteGpuMs = 0, presentMs = 0;   // durées réelles (fences GPU ; présentation : acquire, envoi, fence)
     // Profil GPU : horodatage après chaque passe/resolve/effacement (déjà séparés par des barrières complètes : coût
@@ -260,18 +280,37 @@ void Barriere(VkCommandBuffer cmd) {
                          nullptr, 0, nullptr);
 }
 
+struct Morceau { VkCommandBuffer cmds[2]; VkFence lot; };   // lot : barrière du lot, avec son dernier morceau
+struct {
+    std::mutex mutex;                  // toujours pris seul, sans g_mutex ni queueLock
+    std::condition_variable cv;
+    std::deque<Morceau> file;
+    uint64_t envoyes = 0;
+    bool presse = false;               // présentation imminente : la laisser passer
+} g_envoi;
+
+// Barrière du lot `s` : partie avec son dernier morceau ? Vulkan interdit de l'attendre pendant qu'un autre fil l'envoie.
+bool LotEnvoye(int s, std::chrono::microseconds delai) {
+    std::unique_lock<std::mutex> l(g_envoi.mutex);
+    return g_envoi.cv.wait_for(l, delai, [&] { return g_envoi.envoyes >= n.misSlot[s]; });
+}
+VkResult AttendreLot(int s, std::chrono::microseconds delai = std::chrono::hours(1)) {
+    if (!LotEnvoye(s, delai)) return VK_TIMEOUT;
+    return vkWaitForFences(n.vk->device, 1, &n.fences[s], VK_TRUE, uint64_t(std::chrono::nanoseconds(delai).count()));
+}
+
 VkCommandBuffer Cmd() {
     if (!n.enregistre) {
         const Poste p = Basculer(kAttente);
         const auto t0 = Horloge::now();
-        vkWaitForFences(n.vk->device, 1, &n.fences[n.slot], VK_TRUE, UINT64_MAX);
+        AttendreLot(n.slot);
         n.attenteGpuMs += Ms(t0, Horloge::now());
         Basculer(p);
         const uint32_t q = 2 * uint32_t(n.slot);
         uint64_t ts[2];
         if (n.mesure[n.slot] && vkGetQueryPoolResults(n.vk->device, n.temps, q, 2, sizeof ts, ts, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS &&
             ts[1] != ts[0])
-            n.gpuMs += Ecart(ts[0], ts[1]), n.gpuTotal += Ecart(ts[0], ts[1]);
+            n.gpuMs += Ecart(ts[0], ts[1]), n.gpuTotal += Ecart(ts[0], ts[1]), n.gpuDernier = Ecart(ts[0], ts[1]);
         n.mesure[n.slot] = false;
         if (n.prof && n.profNoms[n.slot].size() > 1) {
             auto& noms = n.profNoms[n.slot];
@@ -290,6 +329,9 @@ VkCommandBuffer Cmd() {
         n.profNoms[n.slot].clear();
         VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        if (n.morceaux[n.slot].empty()) n.morceaux[n.slot].push_back({n.cmds[n.slot], n.envois[n.slot]});
+        n.morceau = 0;
+        std::tie(n.cmds[n.slot], n.envois[n.slot]) = n.morceaux[n.slot][0];
         for (VkCommandBuffer c : {n.cmds[n.slot], n.envois[n.slot]}) { vkResetCommandBuffer(c, 0); vkBeginCommandBuffer(c, &bi); }
         if (n.temps) {   // envois : soumis avant les draws du lot
             vkCmdResetQueryPool(n.envois[n.slot], n.temps, q, 2);
@@ -301,8 +343,78 @@ VkCommandBuffer Cmd() {
         n.pipelineLie = VK_NULL_HANDLE;
         Marque("debut");
         NouveauLot(uint32_t(n.slot), n.image);
+        if (n.imageLot == n.image) journal::Invalider();   // second lot de l'image : anneaux du premier réutilisés
+        n.imageLot = n.image;
     }
     return n.cmds[n.slot];
+}
+
+// --- Fil d'envoi (option cadence) ---
+// Envoyé d'un bloc, le travail d'une image du jeu et de ses images intermédiaires occupait le GPU plusieurs ms : les images déjà
+// prêtes ne passaient qu'après, collées les unes aux autres (31 % à 0,5 ms en 4K, 26/12). Il est coupé en morceaux (image du
+// jeu, puis chaque image intermédiaire), envoyés un par un quand le précédent est fini : une présentation passe entre deux.
+void BoucleEnvoi() {
+    VkFence fini = VK_NULL_HANDLE;
+    VkFenceCreateInfo fci{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    fci.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+    vkCreateFence(n.vk->device, &fci, nullptr, &fini);
+    for (;;) {
+        Morceau m;
+        {
+            std::unique_lock<std::mutex> l(g_envoi.mutex);
+            g_envoi.cv.wait(l, [] { return !g_envoi.file.empty(); });
+            m = g_envoi.file.front();
+            g_envoi.file.pop_front();
+        }
+        vkWaitForFences(n.vk->device, 1, &fini, VK_TRUE, UINT64_MAX);
+        {   // 1 ms au plus : un écran synchronisé peut bloquer la présentation, le jeu ne l'attend pas
+            std::unique_lock<std::mutex> l(g_envoi.mutex);
+            g_envoi.cv.wait_for(l, std::chrono::milliseconds(1), [] { return !g_envoi.presse; });
+            g_envoi.presse = false;
+        }
+        vkResetFences(n.vk->device, 1, &fini);
+        VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        si.commandBufferCount = 2;
+        si.pCommandBuffers = m.cmds;
+        {
+            std::lock_guard<std::mutex> l(n.vk->queueLock);
+            vkQueueSubmit(n.vk->queue, 1, &si, fini);
+            if (m.lot) vkQueueSubmit(n.vk->queue, 0, nullptr, m.lot);
+        }
+        {
+            std::lock_guard<std::mutex> l(g_envoi.mutex);
+            g_envoi.envoyes++;
+        }
+        g_envoi.cv.notify_all();
+    }
+}
+void Confier(VkFence lot) {   // morceau en cours (commandes closes) au fil d'envoi
+    static std::thread fil(BoucleEnvoi);
+    {
+        std::lock_guard<std::mutex> l(g_envoi.mutex);
+        g_envoi.file.push_back({{n.envois[n.slot], n.cmds[n.slot]}, lot});
+    }
+    n.mis++;
+    g_envoi.cv.notify_all();
+}
+// Fin du morceau en cours, le lot continue dans le suivant. Hors passe ; rien n'y est lié (ToutOublier).
+void Couper() {
+    Cmd();
+    for (VkCommandBuffer c : {n.envois[n.slot], n.cmds[n.slot]}) vkEndCommandBuffer(c);
+    Confier(VK_NULL_HANDLE);
+    auto& l = n.morceaux[n.slot];
+    if (++n.morceau == l.size()) {
+        VkCommandBufferAllocateInfo ai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+        ai.commandPool = n.pool;
+        ai.commandBufferCount = 2;
+        VkCommandBuffer c[2]{};
+        vkAllocateCommandBuffers(n.vk->device, &ai, c);
+        l.push_back({c[0], c[1]});
+    }
+    std::tie(n.cmds[n.slot], n.envois[n.slot]) = l[n.morceau];
+    VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    for (VkCommandBuffer c : {n.cmds[n.slot], n.envois[n.slot]}) { vkResetCommandBuffer(c, 0); vkBeginCommandBuffer(c, &bi); }
 }
 
 // Termine et soumet le lot courant (envois puis draws) ; `attendre` : GPU au repos au retour.
@@ -321,14 +433,15 @@ void Soumettre(bool attendre) {
     si.commandBufferCount = 2;
     si.pCommandBuffers = lot;
     vkResetFences(n.vk->device, 1, &n.fences[n.slot]);
-    {
+    if (journal::actif) Confier(n.fences[n.slot]), n.misSlot[n.slot] = n.mis;
+    else {
         std::lock_guard<std::mutex> l(n.vk->queueLock);
         vkQueueSubmit(n.vk->queue, 1, &si, n.fences[n.slot]);
     }
     if (attendre) {
         const Poste p = Basculer(kAttente);
         const auto t0 = Horloge::now();
-        vkWaitForFences(n.vk->device, 1, &n.fences[n.slot], VK_TRUE, UINT64_MAX);
+        AttendreLot(n.slot);
         n.attenteGpuMs += Ms(t0, Horloge::now());
         Basculer(p);
     }
@@ -339,14 +452,14 @@ void FermerPasse();
 // reboucle), son lot soumis s'il est encore en enregistrement (le jeu peut l'attendre avant d'envoyer la suite).
 void Retirer(bool bloquer) {
     for (int s = 0; s < 2; s++)
-        if (n.idSlot[s] > n.fini && vkGetFenceStatus(n.vk->device, n.fences[s]) == VK_SUCCESS) n.fini = std::max(n.fini, n.idSlot[s]);
+        if (n.idSlot[s] > n.fini && LotEnvoye(s, {}) && vkGetFenceStatus(n.vk->device, n.fences[s]) == VK_SUCCESS) n.fini = std::max(n.fini, n.idSlot[s]);
     if (bloquer && !n.rappels.empty() && n.rappels.front().first > n.fini) {
         const uint64_t id = n.rappels.front().first;
         if (id > n.soumissions) { FermerPasse(); Soumettre(false); }
         const int s = n.idSlot[0] >= id && (n.idSlot[1] < id || n.idSlot[0] < n.idSlot[1]) ? 0 : 1;
         const Poste p = Basculer(kAttente);
         const auto t0 = Horloge::now();
-        if (vkWaitForFences(n.vk->device, 1, &n.fences[s], VK_TRUE, 200000) == VK_SUCCESS) n.fini = std::max(n.fini, n.idSlot[s]);
+        if (AttendreLot(s, std::chrono::microseconds(200)) == VK_SUCCESS) n.fini = std::max(n.fini, n.idSlot[s]);
         n.attenteGpuMs += Ms(t0, Horloge::now());
         Basculer(p);
     }
@@ -468,7 +581,7 @@ bool OuvrirPasse() {
 }
 
 // Rectangle invité (x0, y0, x1, y1) en pixels natifs d'une cible d'échelle s, borné à `max`.
-VkRect2D Rect(const Commande& c, VkExtent2D max, uint32_t s) {
+VkRect2D Rect(const Commande& c, VkExtent2D max, float s) {
     if (!c.avecRect) return {{0, 0}, max};
     int32_t g[4];
     memcpy(g, c.rect, sizeof g);
@@ -526,7 +639,7 @@ void EffacerApresResolve(VkCommandBuffer cmd, const ImageNative& t, const Comman
     const bool entiere = !zone.offset.x && !zone.offset.y && zone.extent.width == t.img.width && zone.extent.height == t.img.height;
     const VkImageLayout attache = aspect == VK_IMAGE_ASPECT_COLOR_BIT ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
                                                                       : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-    if (entiere) vk::Context::Transition(cmd, t.img.image, VK_IMAGE_LAYOUT_UNDEFINED, attache, aspect);
+    if (entiere) Transition(cmd, t.img.image, VK_IMAGE_LAYOUT_UNDEFINED, attache, aspect);
     VkRenderingAttachmentInfo a{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
     a.imageView = t.img.view;
     a.imageLayout = entiere ? attache : VK_IMAGE_LAYOUT_GENERAL;
@@ -544,7 +657,7 @@ void EffacerApresResolve(VkCommandBuffer cmd, const ImageNative& t, const Comman
     if (!ri.renderArea.extent.width || !ri.renderArea.extent.height) return;
     vkCmdBeginRendering(cmd, &ri);
     vkCmdEndRendering(cmd);
-    if (entiere) vk::Context::Transition(cmd, t.img.image, attache, VK_IMAGE_LAYOUT_GENERAL, aspect);
+    if (entiere) Transition(cmd, t.img.image, attache, VK_IMAGE_LAYOUT_GENERAL, aspect);
 }
 
 void FaireResoudre(const Commande& c) {
@@ -555,14 +668,14 @@ void FaireResoudre(const Commande& c) {
     const uint32_t cleSrc = prof ? n.ds : n.rt[c.a & 3];
     ImageNative* src = Trouver(n.surfaces, cleSrc);
     if (!src) { NonFait(kSansSource, c, src, nullptr); return; }
-    const uint32_t s = src->echelle;   // destination à l'échelle de la source
+    const float s = src->echelle;   // destination à l'échelle de la source
     // Tuilage (zone 1 : surface 4x de 320x720, 4 bandes résolues aux rectangles écran 0-320 ... 960-1280) : le natif
     // dessine une seule fois en coordonnées écran, la surface est agrandie au rectangle demandé (effet à l'image suivante).
     // Les autres surfaces attachées à la taille de la bande le sont aussi : la passe est limitée à la plus petite
     // (Grougal : cible 1024x1024 en 2 bandes de 1024x512, profondeur jamais résolue, moitié basse jamais dessinée).
-    if (c.avecRect && (c.rect[2] * int32_t(s) > int32_t(src->img.width) || c.rect[3] * int32_t(s) > int32_t(src->img.height))) {
+    if (c.avecRect && (Mise(c.rect[2], s) > int32_t(src->img.width) || Mise(c.rect[3], s) > int32_t(src->img.height))) {
         const uint32_t w0 = src->img.width, h0 = src->img.height;
-        const uint32_t w = std::max<uint32_t>(c.rect[2] * s, w0), h = std::max<uint32_t>(c.rect[3] * s, h0);
+        const uint32_t w = std::max<uint32_t>(Mise(c.rect[2], s), w0), h = std::max<uint32_t>(Mise(c.rect[3], s), h0);
         for (uint32_t cle : {n.rt[0], n.rt[1], n.rt[2], n.rt[3], n.ds}) {
             const ImageNative* a = Trouver(n.surfaces, cle);
             ImageNative grande;
@@ -576,9 +689,9 @@ void FaireResoudre(const Commande& c) {
     }
     if (c.d) { NonFait(kMip, c, src, nullptr); return; }   // niveau de mip > 0 : à faire
     ImageNative* dst = Trouver(n.textures, c.b);
-    if (!dst || dst->echelle != s || dst->img.width != c.w * s || dst->img.height != c.h * s || dst->formatInvite != c.format) {
+    if (!dst || dst->echelle != s || dst->img.width != uint32_t(Mise(c.w, s)) || dst->img.height != uint32_t(Mise(c.h, s)) || dst->formatInvite != c.format) {
         ImageNative nouvelle;
-        if (!CreerImage(c.w * s, c.h * s, c.format, VK_SAMPLE_COUNT_1_BIT, true, &nouvelle)) { NonFait(kCreation, c, src, nullptr); return; }
+        if (!CreerImage(Mise(c.w, s), Mise(c.h, s), c.format, VK_SAMPLE_COUNT_1_BIT, true, &nouvelle)) { NonFait(kCreation, c, src, nullptr); return; }
         nouvelle.echelle = s;
         Remplacer(n.textures, c.b, nouvelle);
         dst = &n.textures[c.b];
@@ -588,7 +701,8 @@ void FaireResoudre(const Commande& c) {
     const VkRect2D r = Rect(c, {src->img.width, src->img.height}, s);
     // Resolve de toute la cible couleur suivi de son effacement (0x100) : la cible et la texture échangent leurs
     // images au lieu d'une copie, puis la (nouvelle) cible est effacée. Même résultat, une copie plein écran de moins.
-    if ((c.a & 0x104) == 0x100 && src->ech == VK_SAMPLE_COUNT_1_BIT && !c.e && !r.offset.x && !r.offset.y &&
+    // Pas avec les images intermédiaires : l'image est redessinée dans les mêmes cibles, qui doivent finir effacées.
+    if (!journal::actif && (c.a & 0x104) == 0x100 && src->ech == VK_SAMPLE_COUNT_1_BIT && !c.e && !r.offset.x && !r.offset.y &&
         r.extent.width == src->img.width && r.extent.height == src->img.height && dst->img.width == src->img.width &&
         dst->img.height == src->img.height && dst->img.format == src->img.format && dst->ech == VK_SAMPLE_COUNT_1_BIT &&
         !(g_aPresenter.actif && (g_aPresenter.image == dst->img.image || g_aPresenter.image == src->img.image))) {
@@ -598,6 +712,8 @@ void FaireResoudre(const Commande& c) {
         n.stats.echanges++;
         if (n.prof) Marque(g_profDetail ? "resolve C echange " + NomImage(dst) : "resolves");
     } else {
+        // shortcut: à ×1,5, un resolve translaté d'une distance impaire peut différer d'un pixel à un bord (zone 1 : rectangle
+        // et point de destination égaux ou pairs) ; à revoir par blit si un jeu translate de travers.
         const int32_t dx = PointX(c.e, s), dy = PointY(c.e, s);   // point de destination (x << 16 | y)
         const uint32_t w = std::min<int64_t>(r.extent.width, std::max<int64_t>(0, int64_t(dst->img.width) - dx));
         const uint32_t h = std::min<int64_t>(r.extent.height, std::max<int64_t>(0, int64_t(dst->img.height) - dy));
@@ -733,6 +849,7 @@ VkPipeline Pipeline(const Instantane& d, VkPrimitiveTopology topo, const Shaders
     return n.pipelines[k] = p;
 }
 
+void PersonnageVu(uint32_t texture);
 void FaireDessiner(const Instantane& d) {
     n.stats.draws++;
     VkPrimitiveTopology topo;
@@ -751,8 +868,8 @@ void FaireDessiner(const Instantane& d) {
     if (!OuvrirPasse()) { n.stats.sansPasse++; return; }
     Basculer(kSommets);
     SommetsNatifs so;
-    const uint32_t s = n.passeEchelle;
-    so.cible = {n.zone.width / s, n.zone.height / s};   // sommets en pixels invités (VTE sans échelle)
+    const float s = n.passeEchelle;
+    so.cible = {Invite(n.zone.width, s), Invite(n.zone.height, s)};   // sommets en pixels invités (VTE sans échelle)
     if (!ObtenirSommets(d, &so)) { n.stats.sansSommets++; n.stats.sommets[so.echec % 3]++; return; }
     Basculer(kPipeline);
     VkPipeline p = Pipeline(d, topo, sh, so);
@@ -795,6 +912,12 @@ void FaireDessiner(const Instantane& d) {
     Basculer(kCommandes);
     if (lie == 2) { n.stats.liaison++; return; }
     if (lie == 1) n.stats.texturesSecours++;
+    // Images intermédiaires : draws du jeu dans la scène (1280x720 invités), pas dans les textures d'animation ou d'ombre
+    if (journal::actif && n.zone.width == uint32_t(Mise(1280, s)) && n.zone.height == uint32_t(Mise(720, s)))
+        if (const int m = MatricesVs(d.vs)) {
+            journal::Dessin(d, m == 2, AdresseConstantesVs());
+            PersonnageVu(Base(d.fetch[1]));
+        }
     if (so.dessiner) so.dessiner(cmd, d);
     n.stats.dessines++;
     if (n.prof && g_profDetail == 2) {
@@ -862,14 +985,337 @@ void Presenter(bool attendre) {
     n.presentMs += Ms(t0, Horloge::now());
 }
 
+// --- Personnages (option cadence) : pose intermédiaire pour chaque image affichée ---
+// Le jeu dessine chaque personnage (pièces rigides, une matrice chacune) dans sa texture toutes les 2 images. Ces commandes
+// sont gardées, puis refaites avec des matrices interpolées avant chaque image affichée (journal::FractionPose).
+struct Personnage {
+    std::vector<Commande> cmds;                    // effacements, pièces, resolve
+    std::vector<journal::Piece> apres;             // pièces de la pose actuelle
+    std::vector<journal::Constantes> avant;        // leurs matrices dans la pose précédente
+    uint32_t rt[4]{}, ds = 0, image = 0, periode = 1, vu = 0;   // image du jeu : dessin, dernière apparition dans la scène
+    std::vector<uint64_t> mots;                    // journal de la passe, valable dans le lot `lot`
+    std::vector<VkDeviceAddress> adresses;         // constantes de chaque pièce dans ce journal
+    uint64_t lot = ~0ull;
+    bool continu = false;
+    float faite = 1;                               // fraction de pose dans la texture
+};
+std::unordered_map<uint32_t, Personnage> g_persos;   // par texture (Base)
+struct { bool ouverte = false; size_t debut = 0; std::vector<Commande> cmds; std::vector<VkDeviceAddress> adresses; } g_prise;   // passe en cours d'enregistrement
+
+void Redessiner(Personnage& p, float f);
+void PersonnageVu(uint32_t texture) {
+    if (auto i = g_persos.find(texture); i != g_persos.end()) i->second.vu = n.image;
+}
+void ToutOublier() {   // rien de lié : la suite se suffit à elle-même
+    n.pipelineLie = VK_NULL_HANDLE;
+    n.dynLie = false;
+    OublierLiaisons();
+}
+bool PetiteCible() {   // textures de personnage : 256x256 et 512x512
+    const ImageNative* s = Trouver(n.surfaces, n.rt[0]);
+    return s && float(s->img.width) <= 512 * s->echelle && float(s->img.height) <= 512 * s->echelle;
+}
+void FinirPrise() {
+    g_prise.ouverte = false;
+    const uint32_t texture = g_prise.cmds.back().b;
+    std::vector<journal::Piece> pose;
+    bool modele = true;
+    for (const Commande& c : g_prise.cmds)
+        if (c.op == Op::Dessiner) {
+            modele &= c.draw->type == 1 && MatricesVs(c.draw->vs) != 0;
+            pose.push_back({uint64_t(c.draw->flux[0]) << 32 | c.draw->nombre, c.draw->constantes[0]});
+        }
+    Personnage& p = g_persos[texture];
+    const uint32_t ecart = n.image - p.image;
+    // au-delà de 6 images : personnage immobile puis reparti, pas un mouvement à étaler
+    p.continu = journal::RaccorderPose(p.apres, pose, &p.avant) && modele && ecart >= 1 && ecart <= 6;
+    p.periode = p.continu ? ecart : 1;
+    p.apres = std::move(pose);
+    p.cmds = std::move(g_prise.cmds);
+    memcpy(p.rt, n.rt, sizeof p.rt);
+    p.ds = n.ds;
+    p.image = p.vu = n.image;
+    p.faite = 1;
+    ToutOublier();
+    p.lot = ~0ull;
+    if (p.continu && journal::valide) {
+        p.mots.assign(journal::mots.begin() + g_prise.debut, journal::mots.end());
+        p.adresses = g_prise.adresses;
+        p.lot = n.soumissions;
+    }
+    if (p.continu) Redessiner(p, journal::FractionPose(0, 1, p.periode));   // celle de l'image du jeu
+    if (p.continu && journal::valide) journal::sauts.push_back({g_prise.debut, journal::mots.size()});
+    g_prise.cmds.clear();
+}
+// Commande d'une passe de personnage : exécutée tout de suite et gardée. Faux : à traiter comme d'habitude.
+bool PrendreCommande(Commande& c) {
+    if (!journal::actif) return false;
+    const bool dessin = c.op == Op::Effacer || c.op == Op::Dessiner;
+    if (!g_prise.ouverte) {
+        if (!dessin || !PetiteCible()) return false;
+        FermerPasse();
+        ToutOublier();
+        g_prise.ouverte = true;
+        g_prise.debut = journal::mots.size();
+        g_prise.cmds.clear();
+        g_prise.adresses.clear();
+    }
+    if (c.op == Op::Effacer) FaireEffacer(c);
+    else if (c.op == Op::Dessiner) FaireDessiner(*c.draw), g_prise.adresses.push_back(AdresseConstantesVs());
+    else if (c.op == Op::Resoudre && !(c.a & 7)) {
+        FaireResoudre(c);
+        g_prise.cmds.push_back(std::move(c));
+        FinirPrise();
+        return true;
+    } else {   // autre cible, resolve de profondeur, fin d'image : pas un personnage
+        if (c.op == Op::Cible || c.op == Op::Profondeur || c.op == Op::Resoudre || c.op == Op::Echange) g_prise.ouverte = false, g_prise.cmds.clear();
+        return false;
+    }
+    g_prise.cmds.push_back(std::move(c));
+    return true;
+}
+// Rien à refaire si la texture montre déjà la fraction `f` de la pose. Hors passe ; ne laisse rien de lié.
+void Redessiner(Personnage& p, float f) {
+    if (f == p.faite) return;
+    FermerPasse();
+    const auto matrices = [&](size_t i) { return journal::Melanger(p.avant[i], p.apres[i].matrices, f); };
+    std::unordered_map<VkDeviceAddress, VkDeviceAddress> remplace;
+    if (p.lot == n.soumissions && PlaceBlocs() >= p.apres.size()) {   // déjà émise dans ce lot : mêmes commandes, autres matrices
+        for (size_t i = 0; i < p.apres.size(); i++) remplace[p.adresses[i]] = EcrireBloc(matrices(i).data());
+        remplace.swap(journal::remplace);
+        const VkCommandBuffer cmd = Cmd();
+        Barriere(cmd);
+        journal::Rejouer(cmd, p.mots);
+        Barriere(cmd);
+        remplace.swap(journal::remplace);
+        p.faite = f;
+        ToutOublier();
+        return;
+    }
+    static uint64_t serie = 1ull << 63;   // jamais celle du fil du jeu
+    uint32_t rt[4], ds = n.ds;
+    memcpy(rt, n.rt, sizeof rt);
+    const Stats stats = n.stats;
+    memcpy(n.rt, p.rt, sizeof n.rt);
+    n.ds = p.ds;
+    ToutOublier();
+    Cmd();   // lot ouvert : notée dans ce lot, à part du journal de l'image
+    const bool valide = journal::valide;
+    journal::valide = true;
+    p.mots.clear();
+    p.adresses.clear();
+    p.mots.swap(journal::mots);
+    size_t piece = 0;
+    for (Commande& c : p.cmds) {
+        if (c.op == Op::Effacer) FaireEffacer(c);
+        else if (c.op == Op::Resoudre) FaireResoudre(c);
+        else {
+            c.draw->constantes[0] = std::make_shared<std::array<float, 1024>>(matrices(piece));
+            c.draw->serieConstantes[0] = ++serie;
+            FaireDessiner(*c.draw);
+            p.adresses.push_back(AdresseConstantesVs());
+            piece++;
+        }
+    }
+    FermerPasse();
+    p.mots.swap(journal::mots);
+    p.lot = journal::valide ? n.soumissions : ~0ull;   // lot coupé en route : à réémettre
+    journal::valide = valide;
+    p.faite = f;
+    memcpy(n.rt, rt, sizeof rt);
+    n.ds = ds;
+    n.stats = stats;
+    ToutOublier();
+}
+// Personnages de la scène en mouvement ; `f` reçoit aussi le nombre d'images du jeu depuis le dessin de la pose.
+template <class F> void PourChaquePersonnage(F f) {
+    for (auto& [texture, p] : g_persos)
+        if (p.continu && p.vu == n.image) f(p, n.image - p.image);
+}
+bool PosesEnCours() {
+    bool r = false;
+    PourChaquePersonnage([&](const Personnage& p, uint32_t depuis) { r |= journal::FractionPose(depuis, 0, p.periode) < 1; });
+    return r;
+}
+void PoserPersonnages(double a) {
+    PourChaquePersonnage([&](Personnage& p, uint32_t depuis) { Redessiner(p, journal::FractionPose(depuis, a, p.periode)); });
+}
+// Pose que montrera la prochaine image du jeu. À la fin d'une période le jeu dessine la suivante : rien à préparer, sauf si le
+// personnage s'est arrêté, ce qu'on voit une image plus tard.
+void PreparerPersonnages() {
+    PourChaquePersonnage([&](Personnage& p, uint32_t depuis) {
+        if (depuis + 1 != p.periode) Redessiner(p, journal::FractionPose(depuis + 1, 1, p.periode));
+    });
+}
+void OublierPersonnages() {   // disparus de la scène depuis une seconde
+    std::erase_if(g_persos, [](const auto& x) { return n.image - x.second.vu > 60; });
+}
+
+// --- Images intermédiaires (option cadence, natif/journal.h) ---
+// Le jeu fait 60 images par seconde ; l'image k couvre l'intervalle (k-1, k] et sert les images affichées j dont
+// l'instant j*60/cadence y tombe : fraction a = j*60/cadence - (k-1). a = 1 : image du jeu telle quelle.
+struct Tenue { vk::Image img; std::atomic<bool> libre{true}; };   // copie d'une image finie, jusqu'à sa présentation
+struct AVenir { Tenue* t; uint32_t swap; double retard; uint64_t morceau; };   // affichée `retard` s après le swap du CP ; morceau qui l'écrit
+constexpr int kParImage = 16;              // images affichées par image du jeu, au plus
+Tenue g_tenues[2 * kParImage + 2];         // 2 images du jeu d'avance ; créées au besoin
+std::deque<AVenir> g_aVenir;               // g_mutex
+std::atomic<uint32_t> g_affichees{0};      // images présentées (option afficher_perfs)
+
+void BouclePresentation() {
+    uint32_t swap = 0;
+    Horloge::time_point t0{};
+    for (;;) {
+        AVenir a;
+        {
+            std::unique_lock<std::mutex> l(g_mutex);
+            g_cvPresentation.wait(l, [] { return !g_aVenir.empty(); });
+            a = g_aVenir.front();
+            // au plus 100 ms, comme Presenter : le swap ne dépend que du vblank
+            g_cvPresentation.wait_for(l, std::chrono::milliseconds(100), [&] { return int32_t(g_swapCp - a.swap) >= 0; });
+            g_aVenir.pop_front();
+        }
+        if (a.swap != swap) t0 = Horloge::now(), swap = a.swap;
+        const auto t = t0 + std::chrono::duration_cast<Horloge::duration>(std::chrono::duration<double>(a.retard));
+        if (t > Horloge::now()) platform::SleepUntil(t);
+        {   // écrite par un morceau déjà envoyé : la file garde l'ordre
+            std::unique_lock<std::mutex> l(g_envoi.mutex);
+            g_envoi.presse = true;
+            g_envoi.cv.wait(l, [&] {
+                if (g_envoi.envoyes >= a.morceau) return true;
+                g_envoi.presse = false;   // ce morceau d'abord
+                return false;
+            });
+            g_envoi.presse = true;
+        }
+        window::PresentNative(a.t->img.image, a.t->img.width, a.t->img.height);
+        {
+            std::lock_guard<std::mutex> l(g_envoi.mutex);
+            g_envoi.presse = false;
+        }
+        g_envoi.cv.notify_all();
+        g_affichees++;
+        a.t->libre = true;
+    }
+}
+
+Tenue* Tenir(VkCommandBuffer cmd, const vk::Image& src) {
+    Tenue* t = nullptr;
+    for (Tenue& x : g_tenues) if (x.libre) { t = &x; break; }
+    if (!t) return nullptr;
+    if (t->img.width != src.width || t->img.height != src.height || t->img.format != src.format) {
+        if (t->img.image) { ImageNative v; v.img = t->img; n.aDetruire.push_back({n.image + 2, v}); }
+        t->img = {};
+        // échantillonnable : CreateImage crée aussi une vue, qui exige cet usage
+        if (!n.vk->CreateImage(src.width, src.height, src.format,
+                               VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, &t->img)) {
+            t->img = {};
+            return nullptr;
+        }
+        vk::Context::Transition(cmd, t->img.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+    }
+    const VkImageSubresourceLayers sub{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    const VkImageCopy cp{sub, {}, sub, {}, {src.width, src.height, 1}};
+    vkCmdCopyImage(cmd, src.image, VK_IMAGE_LAYOUT_GENERAL, t->img.image, VK_IMAGE_LAYOUT_GENERAL, 1, &cp);
+    Barriere(cmd);
+    t->libre = false;
+    return t;
+}
+
+// Fin de l'image du jeu (passe fermée, lot ouvert) : image du jeu et images intermédiaires confiées à la présentation.
+// Rend la copie de l'image du jeu (captures : les cibles contiennent ensuite la dernière image intermédiaire).
+const vk::Image* Intercaler(const ImageNative* img, uint32_t swap) {
+    static uint64_t k = 0, j = 1;   // image du jeu ; prochaine image affichée
+    static std::thread fil(BouclePresentation);
+    const uint64_t cadence = uint64_t(config::g.cadence);
+    k++;
+    static Horloge::time_point prec = Horloge::now();
+    const auto t = Horloge::now();
+    const double ms = Ms(prec, t);
+    prec = t;
+    std::vector<Affichee> parts;
+    bool permis = true;
+    static bool sature = false;
+    if (cadence) {
+        static Gardien gardien;
+        permis = gardien.Permis(ms);
+        parts = Calendrier(k, cadence, &j);
+    } else {   // illimitée
+        static Debit debit;
+        static double cpu0 = platform::ThreadCpuMs();
+        const double cpu = platform::ThreadCpuMs();
+        // mémoire des copies : 768 Mo au plus
+        const uint64_t octets = img ? uint64_t(img->img.width) * img->img.height * 4 : 1;
+        const int max = std::clamp(int((768ull << 20) / octets / 2) - 1, 1, kParImage);
+        const int m = debit.Suivant(ms, std::max(n.gpuDernier, cpu - cpu0), sature, max);
+        cpu0 = cpu;
+        for (int i = 1; i <= m; i++) parts.push_back({double(i) / m, double(i - 1) / m / 60});
+    }
+    sature = false;
+    const bool rejouable = permis && journal::valide, poses = rejouable && PosesEnCours();
+    journal::valide = false;   // les commandes qui suivent ne sont pas à noter
+    if (!img || img->ech != VK_SAMPLE_COUNT_1_BIT) {
+        if (n.image < 3 || n.image % 600 == 0) fprintf(stderr, "[natif %u] pas d'image native à présenter\n", n.image);
+        Soumettre(false);
+        return nullptr;
+    }
+    VkCommandBuffer cmd = Cmd();
+    Barriere(cmd);
+    std::vector<AVenir> prets;
+    Tenue* jeu = Tenir(cmd, img->img);   // avant le rejeu, qui réécrit les mêmes cibles
+    const uint64_t morceauJeu = n.mis + 1;
+    std::string chemin;
+    std::vector<std::pair<std::string, Tenue*>> captures;   // WAKFU_CAPTURE : <image>_i1.png, _i2.png...
+    const bool capture = CaptureVoulue(n.image + 1, &chemin);
+    for (size_t i = 0; jeu && i < parts.size(); i++) {
+        const auto [part, retard] = parts[i];
+        if (part > 0.999 || !rejouable) { prets.push_back({jeu, swap, retard, morceauJeu}); break; }
+        const int blocs = journal::Interpoler(float(part), PlaceBlocs(), EcrireBloc);
+        if (blocs < 0) { n.sansPlace++; continue; }
+        if (!blocs && !poses) continue;   // rien ne bouge : l'image du jeu suffit
+        ToutOublier();
+        Couper();
+        cmd = Cmd();
+        if (poses) PoserPersonnages(part);
+        journal::Rejouer(cmd);
+        Barriere(cmd);
+        Tenue* t = Tenir(cmd, img->img);
+        if (!t) { sature = true; break; }   // affichage en retard : pas d'image de plus
+        n.intercalees++;
+        prets.push_back({t, swap, retard, n.mis + 1});
+        if (capture) captures.push_back({chemin.substr(0, chemin.size() - 4) + "_i" + std::to_string(i + 1) + ".png", t});
+    }
+    if (jeu && (prets.empty() || prets.back().t != jeu)) {   // image du jeu non affichée (144, 165) ou seule
+        if (prets.empty()) prets.push_back({jeu, swap, 0, morceauJeu});
+        else jeu->libre = true;
+    }
+    ToutOublier();   // le rejeu a changé l'état lié
+    PreparerPersonnages();
+    OublierPersonnages();
+    Soumettre(false);
+    for (auto& [nom, t] : captures) {
+        std::vector<uint8_t> rgba;
+        const bool ok = Relire(t->img, &rgba) && WritePng(nom, t->img.width, t->img.height, rgba);
+        fprintf(stderr, "[capture] %s (image intermédiaire) : %s\n", nom.c_str(), ok ? "écrite" : "échec");
+    }
+    {
+        std::lock_guard<std::mutex> l(g_mutex);
+        for (const AVenir& a : prets) g_aVenir.push_back(a);
+    }
+    g_cvPresentation.notify_one();
+    return jeu ? &jeu->img : nullptr;
+}
+
 void FaireEchange(const Commande& c) {
     Presenter(true);
     FermerPasse();
-    Soumettre(false);
-    // image affichée ; WAKFU_CAPTURE : image présentée (numéro VdSwap = image native + 1)
-    ImageNative* img = Trouver(n.textures, c.a);
+    ImageNative* img = Trouver(n.textures, c.a);   // image affichée
     if (!img) img = Trouver(n.surfaces, n.rt[0]);
-    if (img && img->ech == VK_SAMPLE_COUNT_1_BIT) {
+    const vk::Image* aLire = img && img->ech == VK_SAMPLE_COUNT_1_BIT ? &img->img : nullptr;
+    if (journal::actif) aLire = Intercaler(img, c.b);
+    else Soumettre(false);
+    // WAKFU_CAPTURE : image présentée (numéro VdSwap = image native + 1)
+    if (journal::actif) {}   // présentée par BouclePresentation
+    else if (img && img->ech == VK_SAMPLE_COUNT_1_BIT) {
         g_aPresenter = {true, img->img.image, img->img.width, img->img.height, c.b};
         Presenter(false);   // swap déjà atteint (jeu en retard) : tout de suite
     }
@@ -886,11 +1332,11 @@ void FaireEchange(const Commande& c) {
     }
     if (!chemin.empty() || CaptureVoulue(n.image + 1, &chemin)) {
         std::vector<uint8_t> rgba;
-        const bool ok = img && img->ech == VK_SAMPLE_COUNT_1_BIT && Relire(img->img, &rgba) &&
-                        WritePng(chemin, img->img.width, img->img.height, rgba);
+        const bool ok = aLire && Relire(*aLire, &rgba) && WritePng(chemin, aLire->width, aLire->height, rgba);
         fprintf(stderr, "[capture] %s (image native présentée) : %s\n", chemin.c_str(), ok ? "écrite" : "échec");
         if (ok && touche) window::CaptureFaite();
     }
+    journal::Debut();   // après les lots de relecture des captures
     n.slot ^= 1;
     for (size_t i = 0; i < n.aDetruire.size();) {
         if (n.aDetruire[i].first <= n.image) {
@@ -947,23 +1393,31 @@ void FaireEchange(const Commande& c) {
             n.profCumul.clear();
         }
         n.lots = 0;
+        if (journal::actif) fprintf(stderr, "[cadence] images intermédiaires : %u pour 60 images du jeu%s\n", n.intercalees,
+                                     n.sansPlace ? (" ; faute de place : " + std::to_string(n.sansPlace)).c_str() : "");
+        n.intercalees = n.sansPlace = 0;
     }
-    if (config::g.afficherPerfs) {   // en haut à droite, 2 fois par seconde : img/s, GPU et CPU du fil natif par image
-        static Horloge::time_point t0 = Horloge::now();
-        static uint32_t i0 = n.image;
-        static double g0 = n.gpuTotal, c0 = platform::ThreadCpuMs();
+    static bool perfsVues = false;
+    if (window::PerfsVisibles()) {   // en haut à droite, 2 fois par seconde : img/s, GPU et CPU du fil natif par image
+        static Horloge::time_point t0;
+        static uint32_t i0 = 0, a0 = 0;
+        static double g0 = 0, c0 = 0;
+        if (!perfsVues) perfsVues = true, t0 = Horloge::now(), i0 = n.image, a0 = g_affichees, g0 = n.gpuTotal, c0 = platform::ThreadCpuMs();
         const double s = std::chrono::duration<double>(Horloge::now() - t0).count();
         if (s >= 0.5) {
             const double im = std::max(1u, n.image - i0), c = platform::ThreadCpuMs();
             const bool fr = config::LangueXbox(config::g.langue, config::LangueSysteme()) == 4;
             char b[96];
-            snprintf(b, sizeof b, "%.1f %s  GPU %.2f ms  CPU %.2f ms", (n.image - i0) / s, fr ? "img/s" : "fps",
+            snprintf(b, sizeof b, "%.1f %s  GPU %.2f ms  CPU %.2f ms", (journal::actif ? g_affichees - a0 : n.image - i0) / s, config::TexteJeu(config::Message::ImagesParSeconde),
                      (n.gpuTotal - g0) / im, (c - c0) / im);
             std::string t = b;
             if (fr) std::replace(t.begin(), t.end(), '.', ',');
             gpu::AfficherPerfs(t);
-            t0 = Horloge::now(), i0 = n.image, g0 = n.gpuTotal, c0 = c;
+            t0 = Horloge::now(), i0 = n.image, a0 = g_affichees, g0 = n.gpuTotal, c0 = c;
         }
+    } else if (perfsVues) {
+        perfsVues = false;
+        gpu::AfficherPerfs("");
     }
     n.stats = Stats{};
     n.image++;
@@ -1002,10 +1456,12 @@ bool Initialiser() {
     g_msaa = config::MsaaEchantillons(config::g.msaa, n.vk->deviceType);
     while (g_msaa > 1 && !(n.vk->sampleCounts & g_msaa)) g_msaa /= 2;   // plafond du GPU
     if (g_msaa == 1) g_msaa = 0;
-    n.echelle = uint32_t(std::clamp(config::g.renderScale, 1, 4));
+    if (config::g.cadence == config::kCadenceEcran) config::g.cadence = 60;   // pas de fenêtre
+    journal::actif = journal::valide = config::g.cadence != 60;
+    n.echelle = std::clamp(config::g.renderScale, 1.0f, 4.0f);
     g_a2c = config::g.anticrenelageTransparence;
     n.ombres = config::g.ombres == "x4" ? 4 : config::g.ombres == "x2" ? 2 : 1;
-    fprintf(stderr, "[natif] rendu natif sur %s (type %d) ; profondeur %s ; multi-échantillonnage x%u (%s ; GPU : 0x%X) ; définition interne x%u ; ombres x%u ; anisotrope x%g (GPU : x%g) ; transparence anticrénelée %s\n",
+    fprintf(stderr, "[natif] rendu natif sur %s (type %d) ; profondeur %s ; multi-échantillonnage x%u (%s ; GPU : 0x%X) ; définition interne x%g ; ombres x%u ; anisotrope x%g (GPU : x%g) ; transparence anticrénelée %s\n",
             n.vk->deviceName.c_str(), n.vk->deviceType, n.d24s8 == VK_FORMAT_D24_UNORM_S8_UINT ? "D24S8" : "D32S8",
             g_msaa, config::g.msaa.c_str(), n.vk->sampleCounts, n.echelle, n.ombres,
             config::g.anisotropy > 1 ? std::min(float(config::g.anisotropy), n.vk->maxAnisotropy) : 1.0f, n.vk->maxAnisotropy,
@@ -1047,6 +1503,10 @@ void ResolveEnAttente() {
 }
 
 void Traiter(Commande& c) {
+    if (journal::actif && (g_prise.ouverte || c.op == Op::Effacer || c.op == Op::Dessiner)) {
+        ResolveEnAttente();
+        if (PrendreCommande(c)) return;
+    }
     if (c.op == Op::Resoudre) {
         if (g_resolveAttend && Fusionner(g_resolveEnAttente, c)) return;
         ResolveEnAttente();
@@ -1062,8 +1522,8 @@ void Traiter(Commande& c) {
             // cible de l'ombre (zone 1 : masque 512x512, couleur sans MSAA) agrandie par l'option ombres
             const bool ombre = c.b == 512 && c.c == 512 && Echantillons(c.e) == VK_SAMPLE_COUNT_1_BIT &&
                                !Profondeur(FormatCible(c.d, n.d24s8));
-            const uint32_t s = n.echelle * (ombre ? n.ombres : 1);
-            if (CreerImage(c.b * s, c.c * s, c.d, g_msaa && Echantillons(c.e) != VK_SAMPLE_COUNT_1_BIT ? VkSampleCountFlagBits(g_msaa) : VK_SAMPLE_COUNT_1_BIT, true, &img)) {
+            const float s = n.echelle * float(ombre ? n.ombres : 1);
+            if (CreerImage(Mise(c.b, s), Mise(c.c, s), c.d, g_msaa && Echantillons(c.e) != VK_SAMPLE_COUNT_1_BIT ? VkSampleCountFlagBits(g_msaa) : VK_SAMPLE_COUNT_1_BIT, true, &img)) {
                 img.echelle = s;
                 FermerPasse();   // l'ancienne image de ce pointeur peut être attachée
                 Remplacer(n.surfaces, c.a, img);
@@ -1073,9 +1533,9 @@ void Traiter(Commande& c) {
         case Op::Texture: {
             ImageNative* t = Trouver(n.textures, c.a);
             ImageNative img;
-            const uint32_t s = n.echelle;   // refaite au resolve si la source a une autre échelle
-            if ((!t || t->img.width != c.w * s || t->img.height != c.h * s || t->formatInvite != c.format) &&
-                CreerImage(c.w * s, c.h * s, c.format, VK_SAMPLE_COUNT_1_BIT, true, &img)) {
+            const float s = n.echelle;   // refaite au resolve si la source a une autre échelle
+            if ((!t || t->img.width != uint32_t(Mise(c.w, s)) || t->img.height != uint32_t(Mise(c.h, s)) || t->formatInvite != c.format) &&
+                CreerImage(Mise(c.w, s), Mise(c.h, s), c.format, VK_SAMPLE_COUNT_1_BIT, true, &img)) {
                 img.echelle = s;
                 Remplacer(n.textures, c.a, img);
             }
@@ -1227,7 +1687,7 @@ void SynchroConstantes(uint32_t dev) {
         while (m) {
             const int bloc = std::countl_zero(m);
             m &= ~(1ull << (63 - bloc));
-            for (int i = 0; i < 16; i++) g_constantes[s * 1024 + bloc * 16 + i] = F32(base + bloc * 64 + i * 4);
+            CopierMots(g_constantes + s * 1024 + bloc * 16, base + bloc * 64, 16);
             g_constantesChangees[s] = true;
         }
     }
@@ -1254,6 +1714,37 @@ void Resoudre(uint32_t flags, uint32_t rect, uint32_t tex, uint32_t point, uint3
     Envoyer(std::move(c));
 }
 
+namespace {
+std::mutex g_reserveMutex;
+std::vector<Instantane*> g_reserve;                  // libres, tous fils
+thread_local std::vector<Instantane*> t_libres;      // libres, fil courant
+constexpr size_t kLot = 128, kReserveMax = 8192;     // ≈ 12 Mo ; au-delà, rendus au tas
+}  // namespace
+void RendreInstantane(Instantane* d) {
+    d->donneesUP.clear();
+    if (d->donneesUP.capacity() > 65536) d->donneesUP.shrink_to_fit();
+    for (auto& c : d->constantes) c.reset();
+    t_libres.push_back(d);
+    if (t_libres.size() < 2 * kLot) return;
+    std::lock_guard<std::mutex> l(g_reserveMutex);
+    for (size_t i = 0; i < kLot; i++, t_libres.pop_back())
+        if (g_reserve.size() < kReserveMax) g_reserve.push_back(t_libres.back());
+        else delete t_libres.back();
+}
+InstantanePtr NouvelInstantane() {
+    if (t_libres.empty()) {
+        std::lock_guard<std::mutex> l(g_reserveMutex);
+        for (size_t i = 0; i < kLot && !g_reserve.empty(); i++, g_reserve.pop_back()) t_libres.push_back(g_reserve.back());
+    }
+    if (t_libres.empty()) return InstantanePtr(new Instantane);
+    Instantane* d = t_libres.back();
+    t_libres.pop_back();
+    d->type = d->prim = d->debut = d->nombre = 0;
+    d->baseSommet = 0;
+    d->sommetsUP = d->pasUP = d->formatIndicesUP = 0;
+    return InstantanePtr(d);
+}
+
 void Relever(uint32_t dev, Instantane* d) {
     SynchroConstantes(dev);
     for (int s = 0; s < 2; s++) {   // VS et PS à part : le jeu change surtout les constantes VS d'un draw à l'autre
@@ -1272,10 +1763,10 @@ void Relever(uint32_t dev, Instantane* d) {
     d->declaration = Ld32(dev + 0x2F58);
     d->indices = Ld32(dev + 0x318C);
     for (int s = 0; s < 16; s++) { d->flux[s] = Ld32(dev + 0x31A4 + 4 * s); d->pas[s] = Ld8(dev + 0x31E8 + s) * 4; }   // stride en mots de 4 octets
-    for (int t = 0; t < 26; t++) d->textures[t] = Ld32(dev + 0x31F8 + 4 * t);
-    for (int i = 0; i < 192; i++) d->fetch[i] = Ld32(dev + 0x480 + 4 * i);
-    for (int i = 0; i < 8; i++) d->booleens[i] = Ld32(dev + 0x2780 + 4 * i);
-    for (int i = 0; i < 32; i++) d->entiers[i] = Ld32(dev + 0x27A0 + 4 * i);
+    CopierMots(d->textures, dev + 0x31F8, 26);
+    CopierMots(d->fetch, dev + 0x480, 192);
+    CopierMots(d->booleens, dev + 0x2780, 8);
+    CopierMots(d->entiers, dev + 0x27A0, 32);
     d->regs = {Ld32(dev + 0x2934), Ld32(dev + 0x2938), Ld32(dev + 0x293C), Ld32(dev + 0x2948), Ld32(dev + 0x28DC),
                Ld32(dev + 0x2900), Ld32(dev + 0x28FC)};
     for (int i = 0; i < 6; i++) d->viewport[i] = F32(dev + 12896 + 4 * i);
@@ -1286,7 +1777,7 @@ void Relever(uint32_t dev, Instantane* d) {
     d->refAlpha = F32(dev + 0x2904);
 }
 
-void Dessiner(uint32_t dev, std::unique_ptr<Instantane> d, uint32_t sommetsUP, uint32_t indicesUP) {
+void Dessiner(uint32_t dev, InstantanePtr d, uint32_t sommetsUP, uint32_t indicesUP) {
     const auto t0 = Horloge::now();
     g_jeu.draws++;
     if (dev) Relever(dev, d.get());
@@ -1309,6 +1800,7 @@ void Dessiner(uint32_t dev, std::unique_ptr<Instantane> d, uint32_t sommetsUP, u
 void SwapCp(uint32_t n) {
     { std::lock_guard<std::mutex> l(g_mutex); g_swapCp = n; }
     g_cv.notify_all();
+    g_cvPresentation.notify_one();
 }
 
 // Une ligne par 60 images du jeu : durée réelle d'une image du fil du jeu, son CPU (calcul), le temps dans les draws

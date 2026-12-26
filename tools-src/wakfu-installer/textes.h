@@ -22,16 +22,17 @@ enum Texte {
     // Réglages
     T_Reglages, T_OuvrirDossier, T_OngletAffichage, T_OngletImage, T_OngletSonManette, T_OngletClavier, T_Enregistrer, T_Defauts,
     T_Mode, T_ModeAide, T_ModeFenetre, T_ModePleinEcran, T_ModeSansBordure, T_Taille, T_TailleAide, T_Vsync, T_VsyncAide,
-    T_Limite, T_LimiteAide, T_Aucune, T_AfficherIps, T_AfficherIpsAide, T_Gpu, T_GpuAide, T_GpuAuto, T_Echelle, T_EchelleAide,
-    T_Anticrenelage, T_AnticrenelageAide, T_AaAucun, T_Msaa, T_MsaaAide, T_MsaaAuto, T_Active, T_Desactive, T_Agrandissement, T_AgrandissementAide, T_AgrLineaire, T_Nettete, T_NetteteAide, T_Luminosite, T_LuminositeAide, T_Gamma, T_GammaAide,
-    T_CouleurXbox, T_CouleurXboxAide, T_Volume, T_VolumeAide, T_Vibrations, T_VibrationsAide,
-    T_ArrierePlan, T_ArrierePlanAide, T_PasserLogos, T_PasserLogosAide, T_Langue, T_LangueAide, T_LangueAuto, T_Console, T_ConsoleAide,
+    T_Cadence, T_CadenceAide, T_Illimitee, T_CadenceEcran, T_Oui, T_Non, T_Sauvegardes, T_EtatIps, T_EtatCopies, T_EtatCopie, T_EtatSansCopie, T_EtatAJour, T_EtatARecompiler,
+    T_AideChoisir, T_AideQuitter, T_AideChanger, T_AideEnregistrer, T_Echelle, T_EchelleAide,
+    T_AaAucun, T_Msaa, T_MsaaAide, T_MsaaAuto, T_Active, T_Desactive, T_Agrandissement, T_AgrandissementAide, T_AgrLineaire, T_Nettete, T_NetteteAide, T_Luminosite, T_LuminositeAide, 
+    T_Volume, T_VolumeAide, T_Vibrations, T_VibrationsAide,
+    T_PasserLogos, T_PasserLogosAide, T_Langue, T_LangueAide, T_LangueAuto, 
     T_ClavierAide, T_ParDefaut, T_AppuyerTouche, T_Reinitialiser,
     T_CmdA, T_CmdB, T_CmdX, T_CmdY, T_CmdStart, T_CmdBack, T_CmdLb, T_CmdRb, T_CmdLt, T_CmdRt, T_CmdHaut, T_CmdBas,
     T_CmdGauche, T_CmdDroite, T_CmdClicG, T_CmdClicD, T_CmdSgH, T_CmdSgB, T_CmdSgG, T_CmdSgD, T_CmdSdH, T_CmdSdB,
     T_CmdSdG, T_CmdSdD,
     // Jouer
-    T_Jouer, T_Recompiler, T_SousTitreJeu, T_Donnees, T_NouvelleVersion, T_EnCours, T_ConfirmRecompTitre,
+    T_Jouer, T_Recompiler, T_SousTitreJeu, T_Donnees, T_NouvelleVersion, T_ConfirmRecompTitre,
     T_ConfirmRecomp, T_Annuler, T_SortieCode, T_Sortie3, T_Sortie4, T_Sortie5, T_Sortie6, T_VoirJournalJeu, T_Fermer,
     // Erreurs et fermeture
     T_ErreurTitre, T_ErreurDemarrage, T_QuitterTitre, T_Quitter, T_QuitterOui, T_ErrEcritureConfig,
@@ -41,14 +42,14 @@ enum Texte {
     T_ConfirmSauv, T_Supprimer, T_DesinstEnCours, T_DesinstFini, T_DesinstFiniDetail, T_ErrSuppression, T_AnciennesTitre,
     T_AnciennesIntro, T_PasMaintenant, T_TailleGo, T_DepTitre, T_DepPacman, T_DepAutre, T_Installer,
     // Options O1
-    T_Anisotrope, T_AnisotropeAide, T_CouperFocus, T_CouperFocusAide, T_ZoneMorte, T_ZoneMorteAide, T_ToucheCapture, T_ToucheCaptureAide, T_Ecran, T_EcranAide,
-    T_Restaurer, T_RestaurerTitre, T_RestaurerConfirm, T_RestaurerOui, T_AucuneCopie, T_Restauree, T_ErrRestauration,
+    T_CouperFocus, T_CouperFocusAide, T_ZoneMorte, T_ZoneMorteAide, T_Ecran, T_EcranAide,
+    T_RestaurerTitre, T_RestaurerConfirm, T_RestaurerOui, T_Restauree, T_ErrRestauration,
     // Options O2
-    T_Ombres, T_OmbresAide, T_Origine, T_Prereglage, T_PrereglageAide, T_Economie, T_Equilibre, T_Qualite, T_Personnalise,
+    T_Prereglage, T_PrereglageAide, T_Economie, T_Equilibre, T_Qualite, T_Personnalise,
     // Options O3
     T_Joueur1, T_Joueur2, T_JoueursAide, T_ManetteN,
     // Options O4
-    T_AfficherPerfs, T_AfficherPerfsAide, T_NotifSucces, T_NotifSuccesAide, T_AaTransparence, T_AaTransparenceAide,
+    T_AfficherPerfs, T_AfficherPerfsAide, T_NotifSucces, T_NotifSuccesAide, 
     T_Daltonisme, T_DaltonismeAide, T_Protanopie, T_Deuteranopie, T_Tritanopie,
     // Remappage de la manette
     T_OngletManette, T_ManetteAide, T_AppuyerBouton, T_BoutonDefaut, T_ReinitialiserManette, T_AucunBouton,
@@ -56,8 +57,10 @@ enum Texte {
     NbTextes
 };
 
-void initLangue();          // français si la langue du système est le français (Windows : GetUserDefaultUILanguage ; Linux : LC_ALL, LC_MESSAGES, LANG)
-bool langueFr();
+// Langues du jeu, numéros XLanguage de la Xbox (runtime/src/config.h, LangueXbox)
+enum { LangueEn = 1, LangueJa, LangueDe, LangueFr, LangueEs, LangueIt };
+void choisirLangue(int xbox);
+int langue();
 const char* tr(Texte t);    // UTF-8
 
 } // namespace wk

@@ -17,6 +17,7 @@ void Open();
 bool IsOpen();                              // fenêtre créée
 bool Focused();                             // fenêtre au premier plan (vrai sans fenêtre ; thread quelconque)
 bool CaptureDemandee();                     // touche de capture appuyée depuis le dernier appel (option touche_capture)
+bool PerfsVisibles();                       // cadre de performances : option afficher_perfs, basculé par touche_perfs
 void CaptureFaite();                        // capture écrite : message « Capture effectuée » affiché 2 s
 void Pump();                                // événements (au plus toutes les 4 ms) ; fermeture -> sortie
 void PresentNative(VkImage image, uint32_t w, uint32_t h);   // image native (fil natif) -> fenêtre
