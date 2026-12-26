@@ -52,7 +52,7 @@ reached the screen: 237 and 175 per second.
 | Alt+Enter | switch between window and full screen |
 | Back + Start, held 3 seconds | quit with a controller |
 
-Achievements are recognised and shown when you unlock them. With [RecompLauncher](https://recomplauncher.com), they also appear on
-the game's page, along with what you are playing.
+Achievements are recognised and shown when you unlock them. When [RecompLauncher](https://recomplauncher.com) starts the game, they
+are also sent to it, along with what you are playing.
 
 The [options page](options.md) lists every setting, including the advanced ones kept out of the launcher (in French).

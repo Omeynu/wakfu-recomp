@@ -7,7 +7,8 @@
 - **1080p and 2880p rendering**, besides 720p, 1440p and 2160p.
 - **New launcher**, in the style of the game, usable with a controller and translated into the game's six languages. Only the
   settings that matter are left; the others are still in `config.toml`.
-- **RecompLauncher:** achievements and what you are playing appear on the game's page.
+- **RecompLauncher:** the game now reports its achievements and what you are playing. This part is new and was only tested with a
+  simulated launcher: please report any problem.
 - **In game:** F3 shows performance, Alt+Enter switches to full screen, and messages use the game's own font.
 - Sharpening no longer damages white text. FXAA, the Xbox colour curve, the frame rate cap and the frame rate in the title bar are gone.
 
