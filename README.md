@@ -8,6 +8,8 @@
 
 <p align="center">
   <a href="https://ko-fi.com/omeynu"><img alt="Support me on Ko-fi" src="https://ko-fi.com/img/githubbutton_sm.svg" /></a>
+  <br />
+  <sub>I make this port in my free time, for the love of the series. If it brings back good memories, a small tip means a lot. Thank you!</sub>
 </p>
 
 <p align="center">
@@ -67,8 +69,10 @@ Tests on other PCs help the most, and so do clear bug reports. Start with the
 
 ## Support the project
 
-The port is free. If you enjoy it, you can [support its development on Ko-fi](https://ko-fi.com/omeynu). Donations never buy
-access to the game, its files or a build.
+The port is free and will stay free. If you enjoy playing it, you can [leave a tip on Ko-fi](https://ko-fi.com/omeynu): it
+helps me spend more time on performance and fixes. Tips never buy access to the game, its files or a build.
+
+No budget? A star on this repository or a test on your PC helps too.
 
 ## Credits and license
 
