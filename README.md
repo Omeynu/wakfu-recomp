@@ -17,7 +17,7 @@
   <span> · </span>
   <a href="docs/faq.md">FAQ</a>
   <span> · </span>
-  <a href="docs/livre/README.md">Project book</a>
+  <a href="BUILDING.md">Build from source</a>
 </p>
 
 <p align="center">
@@ -52,15 +52,13 @@ graphics card with Vulkan 1.3. The [install guide](docs/install.md) covers the r
 - **Your settings:** windowed, borderless or full screen, frame rate counter, skippable intro logos.
 - **One file to run.** The Windows installer includes everything it needs.
 
-The game runs from the intro videos to the first area, with saves. Performance depends on the PC: the
-[status page](docs/livre/01-etat.md) lists the measurements and what is still being worked on (in French).
+The game runs from the intro videos to the first area, with saves. Performance depends on the PC: see
+[how well it runs](docs/faq.md#how-well-does-it-run).
 
 ## How it works
 
 [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) translates the game's PowerPC code to C++, which is compiled on
 your PC. A runtime written for this project replaces the console: graphics, sound, controllers, saves and system calls.
-
-The [project book](docs/livre/README.md) tells the whole story, with every problem met and how it was solved (in French).
 
 ## Contributing
 

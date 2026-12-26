@@ -105,7 +105,7 @@ if(glslang_FOUND)
     add_library(wakfu_shadergen STATIC src/gpu/vk.cpp src/gpu/present.cpp src/gpu/fsr1.cpp src/natif/sommets.cpp src/natif/tampons.cpp)
     target_include_directories(wakfu_shadergen PUBLIC src)
     target_link_libraries(wakfu_shadergen PUBLIC glslang::glslang glslang::SPIRV glslang::glslang-default-resource-limits)
-    # AMD FidelityFX FSR 1.0.2 (MIT, docs/provenance.md) : en-têtes GLSL intégrés au programme en chaînes brutes
+    # AMD FidelityFX FSR 1.0.2 (MIT) : en-têtes GLSL intégrés au programme en chaînes brutes
     set(FSR1_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/fidelityfx-fsr1)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${FSR1_DIR}/ffx_a.h ${FSR1_DIR}/ffx_fsr1.h)
     file(READ ${FSR1_DIR}/ffx_a.h FSR1_A)

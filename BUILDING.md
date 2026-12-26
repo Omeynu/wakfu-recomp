@@ -48,5 +48,3 @@ For reference, the steps it runs on the player's machine:
 - `tests/insn/run_tests.py`: differential test of the instructions added to XenonRecomp (needs QEMU and
   `binutils-powerpc64-linux-gnu`).
 - `runtime/tests/`: unit tests (`unit_*.cpp`), built with the runtime.
-
-How each step was designed and verified (French): [`docs/methode.md`](docs/methode.md).

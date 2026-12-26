@@ -1,4 +1,4 @@
-# Généré par scripts/find_switches.py (émulation des séquences cmplwi/bgt…bctr)
+# Généré (émulation des séquences cmplwi/bgt…bctr)
 
 [[switch]]
 base = 0x8212684C

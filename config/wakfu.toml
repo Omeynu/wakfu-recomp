@@ -1,18 +1,17 @@
 # Config XenonRecomp — Islands of Wakfu (XBLA 584109AA) + Title Update #2.
 # Chemins relatifs à ce fichier ; `work` (racine du dépôt) est un lien ignoré par Git vers
 # l'espace de travail (voir README). Les fichiers du jeu ne sont jamais dans le dépôt.
-# Méthode et vérifications : docs/methode.md. Optimisations : docs/methode.md §10.
 
 [main]
 file_path = "../work/game/base/default.xex"
 patch_file_path = "../work/game/tu2/default.xexp"
 patched_file_path = "../work/game/patched/default.xex"
 out_directory_path = "../work/out/ppc"
-switch_table_file_path = "jump_tables.toml"   # généré par scripts/find_switches.py (+ switches_manual.toml)
+switch_table_file_path = "jump_tables.toml"
 
 # Optimisations (comme UnleashedRecomp) DÉSACTIVÉES le 18/11 : l'une d'elles fausse le décodeur vidéo du jeu (écran-titre
 # en blocs depuis fe08cb5, j4 contrôle désormais ces blocs) et aucune n'apporte de cadence mesurable (vblank, jeu ≈ 3,6
-# ms/image). Pour les réactiver : chercher l'option fautive une à une (docs/methode.md §10).
+# ms/image). Pour les réactiver : chercher l'option fautive une à une.
 skip_lr = false                 # LR jamais lu comme donnée (1 blrl : cible prise au mtlr, patch)
 skip_msr = false                # les 189 mfmsr ne servent qu'au mtmsrd suivant
 ctr_as_local = false
@@ -24,7 +23,6 @@ non_volatile_as_local = false   # r14-r31 f14-f31 v14-v31 v64-v127 ; setjmp : MS
 
 # Funclets __finally de MSVC (lisent r12 et les registres non volatils de leur parent) et leurs
 # appelants : registres gardés dans ctx, sinon RtlLeaveCriticalSection(0) et interblocage.
-# Liste produite par scripts/find_context_functions.py (docs/methode.md §10).
 registers_in_context = [
     0x82114608,
     0x82135370,
@@ -195,7 +193,7 @@ registers_in_context = [
     0x825E78A0,
 ]
 
-# Fonctions d'aide du compilateur — trouvées et vérifiées par scripts/find_helpers.py
+# Fonctions d'aide du compilateur — trouvées et vérifiées
 savegprlr_14_address = 0x823D88E0
 restgprlr_14_address = 0x823D8930
 savefpr_14_address = 0x823D8990
@@ -210,7 +208,7 @@ setjmp_address = 0x823DF6C0
 longjmp_address = 0x823DFC70
 
 # Fonctions feuilles absentes de .pdata qui contiennent une table de sauts : sans cela l'analyse
-# les coupe au bctr. Bornes calculées par scripts/find_switches.py (lignes FONCTION), relues.
+# les coupe au bctr. Bornes calculées, puis relues.
 functions = [
     { address = 0x82148D40, size = 0x2E4 },
     { address = 0x82162E60, size = 0x110 },
