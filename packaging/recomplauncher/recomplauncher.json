@@ -7,11 +7,8 @@
     {
       "id": "game",
       "role": "game",
-      "label": "Your Islands of Wakfu Xbox Live Arcade package (title 584109AA), an ISO/XISO image of it or its extracted folder. Setting it up recompiles the game on your PC (a few minutes to an hour); the copy is no longer needed after that.",
-      "formats": [
-        { "type": "file" },
-        { "type": "folder" }
-      ]
+      "label": "Your Islands of Wakfu Xbox Live Arcade package (title 584109AA). Setting it up recompiles the game on your PC (a few minutes to an hour); the copy is no longer needed after that.",
+      "formats": [{ "type": "file" }]
     },
     {
       "id": "update",
@@ -89,11 +86,13 @@
       "id": "internal_resolution",
       "group": "Display",
       "label": "Internal resolution",
-      "help": "Resolution the game is drawn at. 1440p needs a dedicated graphics card (about 3 times the GPU work of 720p).",
+      "help": "Resolution the game is drawn at. Above 720p needs a dedicated graphics card (1440p: about 3 times the GPU work of 720p).",
       "choices": [
         { "label": "720p (original)", "set": { "video/echelle_rendu": "1" } },
+        { "label": "1080p", "set": { "video/echelle_rendu": "1.5" } },
         { "label": "1440p", "set": { "video/echelle_rendu": "2" } },
-        { "label": "2160p", "set": { "video/echelle_rendu": "3" } }
+        { "label": "2160p", "set": { "video/echelle_rendu": "3" } },
+        { "label": "2880p", "set": { "video/echelle_rendu": "4" } }
       ],
       "defaults": { "video/echelle_rendu": "1" }
     },
@@ -134,10 +133,24 @@
       "defaults": { "video/vsync": "false" }
     },
     {
+      "id": "frame_rate",
+      "group": "Display",
+      "label": "Frame rate",
+      "help": "The game itself always runs at 60, so its speed never changes. Above 60, in-between frames are drawn for smoother camera and character movement.",
+      "choices": [
+        { "label": "60 (original)", "set": { "video/cadence": "60" } },
+        { "label": "120", "set": { "video/cadence": "120" } },
+        { "label": "144", "set": { "video/cadence": "144" } },
+        { "label": "165", "set": { "video/cadence": "165" } },
+        { "label": "240", "set": { "video/cadence": "240" } }
+      ],
+      "defaults": { "video/cadence": "60" }
+    },
+    {
       "id": "fps_limit",
       "group": "Display",
       "label": "Frame rate limit",
-      "help": "Caps how many frames per second are drawn. The game itself runs at 60.",
+      "help": "Caps how many frames per second are drawn.",
       "choices": [
         { "label": "None", "set": { "video/limite_images": "0" } },
         { "label": "60", "set": { "video/limite_images": "60" } },

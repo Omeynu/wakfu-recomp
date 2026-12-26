@@ -8,7 +8,7 @@
 | Graphics card | Vulkan 1.3. Tested on AMD Radeon RX 6700 XT, RX 7900 XT and Vega 8 (integrated) |
 | Memory | at least 4 GB of free virtual memory (RAM and page file) |
 | Disk | about 3 GB free |
-| Game | your *Islands of Wakfu* Xbox Live Arcade package and title update 2, as packages, an ISO/XISO image or an extracted folder |
+| Game | your *Islands of Wakfu* Xbox Live Arcade package and title update 2 |
 
 ## Install by hand
 

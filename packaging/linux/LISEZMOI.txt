@@ -2,7 +2,7 @@ Islands of Wakfu recompilé — WakfuRecomp pour Linux
 
 1. Extraire l'archive :  tar -xf WakfuRecomp-linux.tar.zst   (crée le dossier WakfuRecomp)
 2. Lancer :              WakfuRecomp/WakfuRecomp            (double-clic dans le gestionnaire de fichiers)
-   La fenêtre guide les étapes : Jeu (paquet STFS du jeu, ou image ISO/XISO, ou dossier ; et la Title Update 2),
+   La fenêtre guide les étapes : Jeu (paquets Xbox Live du jeu et de la Title Update 2),
    Installation (préparation, recompilation et compilation : de quelques minutes à une heure), puis Jouer.
    Composants manquants (clang, cmake, ninja, Vulkan, glslang, FFmpeg) : bouton « Installer » sous
    CachyOS / Arch (pacman, mot de passe administrateur demandé) ; autre distribution : la liste est affichée.

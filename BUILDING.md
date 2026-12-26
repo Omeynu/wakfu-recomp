@@ -35,7 +35,7 @@ Details (French): [`packaging/linux/LISEZMOI.txt`](packaging/linux/LISEZMOI.txt)
 
 For reference, the steps it runs on the player's machine:
 
-1. **Prepare the game** with `tools-src/wakfu-prepare`: STFS packages, ISO/XISO image or folder → `game/base`
+1. **Prepare the game** with `tools-src/wakfu-prepare`: Xbox Live packages (STFS) → `game/base`
    (game), `game/tu2` (title update) and `game/patched` (patched XEX and image); unknown versions are refused by SHA-1.
 2. **Recompile** with XenonRecomp at the commit in `tools.lock` plus `patches/xenonrecomp-wakfu.patch`, using
    `config/wakfu.toml`, then generate the kernel import stubs (`runtime/tools/gen_imports.py`).
