@@ -13,14 +13,16 @@ No. An emulator runs the console's code as it is. Here, the code is translated o
 
 ## How well does it run?
 
-The target is 60 frames per second. These results were measured in the first area at 1280x720, in
-November 2026:
+Measured in December 2026 on Windows 11 with a Ryzen 5 7600X and a Radeon RX 7900 XT, in the Sanctuary area. The game itself
+held 60 steps per second in every run.
 
-| PC | Median frame rate |
-|---|---|
-| Radeon RX 6700 XT, Linux | 60 |
-| Ryzen 7 5700U laptop with Vega 8 graphics, Linux | 60, with some drops |
-| Radeon RX 7900 XT, Windows | 45 to 59, with drops still being worked on |
+| Frame rate setting | Rendering | Average frames shown per second |
+|---|---|---|
+| 120, 144, 165, 180 or 240 fps | 1280x720 | setting reached |
+| Unlimited | 1280x720 | 463 |
+| 60 or 120 fps | 2560x1440 | setting reached |
+
+Each setting was run once, for about a minute. These are averages: short drops can happen.
 
 If your PC does worse, a [bug report](https://github.com/Omeynu/wakfu-recomp/issues/new/choose) with your log helps.
 
