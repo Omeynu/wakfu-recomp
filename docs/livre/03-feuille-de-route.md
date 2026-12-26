@@ -44,7 +44,7 @@ Dans l'ordre prévu. Une option nouvelle reste désactivée par défaut tant qu'
      schéma n'a pas de `timeout` : le lanceur arrête une étape muette pendant une heure, et la compilation écrit
      une ligne par fichier. `version` : `kCodeGenere` (installateur), augmenté à la main quand le code généré change
      (XenonRecomp, correctifs, `config/wakfu.toml`, `gen_imports`) ; même valeur : XenonRecomp n'est pas relancé
-     après une mise à jour, seule la compilation l'est ; règle notée dans `CONTRIBUTING.md`. `done` : témoin
+     après une mise à jour, seule la compilation l'est ; règle notée dans `.github/CONTRIBUTING.md`. `done` : témoin
      `{local}/wakfu-recomp/pret`, écrit à la fin de la compilation et supprimé quand elle recommence (Windows ignore
      la casse : `%LOCALAPPDATA%\WakfuRecomp\pret`). Limite : avec un `XDG_DATA_HOME` personnalisé sous Linux, le
      témoin n'est pas là où le lanceur le cherche (installation redemandée, l'étape sort aussitôt). `keeps_copy` :

@@ -1,6 +1,10 @@
-# Contributing
+# Contributing to wakfu-recomp
 
-Bug reports, tests on other PCs and pull requests are welcome.
+Thank you for helping. You do not need to write code: testing on a PC or graphics card that nobody has tried yet is just as
+useful.
+
+By taking part, you agree to follow the [code of conduct](CODE_OF_CONDUCT.md). Report security problems
+[privately](SECURITY.md).
 
 ## Reporting a bug
 
@@ -17,7 +21,7 @@ For more detail, set `console = false` under `[confort]` in `config.toml`; for t
 ## Pull requests
 
 - Never commit game files, extracted assets or generated C++ (`work/` is git-ignored for that reason).
-- Keep changes small and focused; describe how you tested them (see `BUILDING.md`, *Tests*).
+- Keep changes small and focused; describe how you tested them (see [BUILDING.md](../BUILDING.md), *Tests*).
 - Changes to the XenonRecomp patch need a case in `tests/insn/cases.py`.
 - Generated code version: when a change alters the C++ that XenonRecomp generates (the XenonRecomp patch or
   version, `config/wakfu.toml`, the import tables of `gen_imports`), bump `kCodeGenere` in
@@ -25,4 +29,4 @@ For more detail, set `console = false` under `[confort]` in `config.toml`; for t
   release; only the game is compiled again.
 - Code comments and docs in `docs/` are in French; English is fine in issues and pull requests.
 
-By contributing you agree that your contribution is licensed under the GPL-3.0 (`COPYING`).
+By contributing you agree that your contribution is licensed under the GPL-3.0 ([COPYING](../COPYING)).
