@@ -11,7 +11,7 @@ Chaque problème a sa fiche, avec un journal daté des observations, des mesures
 
 Annexes : [glossaire](glossaire.md) · [méthode de la recompilation](../methode.md) ·
 [analyse du binaire](../analyse.md) · [rendu natif](../natif.md) · [réglages](../options.md) ·
-[jouer et signaler un problème](../tester-sur-pc.md)
+[installer et jouer](../install.md)
 
 ## Contribuer au journal
 

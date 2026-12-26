@@ -25,6 +25,9 @@
 Windows SmartScreen or an antivirus may show a warning, because the program has no paid code-signing certificate. To check
 your download, compare its SHA-256 with `SHA256SUMS.txt` in the same release.
 
+To quit with a controller, hold **Back + Start** for three seconds. The next time you open the program, it goes straight to
+the **Play** screen.
+
 ## Install with RecompLauncher
 
 1. Update [RecompLauncher](https://recomplauncher.com), then add **Islands of Wakfu**.
