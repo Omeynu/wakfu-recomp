@@ -49,6 +49,9 @@ graphics card with Vulkan 1.3. The [install guide](docs/install.md) covers the r
 
 - **Native graphics.** The game's Direct3D calls are drawn with Vulkan, up to 2160p, with MSAA, anisotropic filtering and
   optional AMD FSR 1 upscaling.
+- **Smooth above 60 fps, at normal speed.** Pick 120, 144, 165, 240 fps or more, match your screen, or remove the limit. The
+  camera, characters and their animations get smoother. **The game never runs faster:** see
+  [how it works](docs/faq.md#does-a-higher-frame-rate-speed-up-the-game).
 - **Local co-op** for two players, with controllers or a keyboard that you can remap.
 - **Six languages:** English, French, German, Spanish, Italian and Japanese.
 - **Your settings:** windowed, borderless or full screen, frame rate counter, skippable intro logos.

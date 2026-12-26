@@ -24,6 +24,25 @@ November 2026:
 
 If your PC does worse, a [bug report](https://github.com/Omeynu/wakfu-recomp/issues/new/choose) with your log helps.
 
+## Does a higher frame rate speed up the game?
+
+**No. Above 60 fps, the game no longer speeds up: it always runs at its normal speed.**
+
+The original game counts frames, so simply unlocking it would make everything faster: gravity, animations, menus. Here the
+game keeps its 60 steps per second, and the port draws extra frames in between, with the camera, objects and characters
+moved part of the way.
+
+The same scripted sequence, timed from start to finish at each setting:
+
+| Frame rate setting | Duration |
+|---|---|
+| 60 fps | 97.62 s |
+| 120 fps | 97.64 s |
+| 240 fps | 97.62 s |
+
+The default is 60 fps, as on the console. Change it in the launcher: **Settings > Display > Frame rate**. The interface
+and some particle effects stay at 60 fps. If your PC cannot keep up, the extra frames pause so that the game stays at full speed.
+
 ## Why do I need title update 2?
 
 The project targets the updated game. Your files are checked before recompiling, so another version is refused.
