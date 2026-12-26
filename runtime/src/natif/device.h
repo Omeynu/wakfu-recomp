@@ -18,8 +18,10 @@ using InstantanePtr = std::unique_ptr<Instantane, Rendre>;   // interfaces.h
 bool InitialiserVulkan(std::string* erreur);
 // Rendu impossible (GPU, Vulkan, shaders précompilés) : message au joueur (boîte sous Windows, journal), puis arrêt.
 [[noreturn]] void RenduImpossible(const std::string& cause);
-// Fil du jeu : la texture est la destination d'un resolve natif (son contenu n'est pas recopié en mémoire invitée).
-bool DestinationResolve(uint32_t tex);
+// Bloc de mémoire invitée rendu par le jeu, sur le point d'être réutilisé : images, textures et tampons natifs de ces
+// adresses oubliés (kernel/core.cpp, tout fil).
+void MemoireRendue(uint32_t a, uint32_t taille);
+void SurfaceDetruite(uint32_t surf);   // fil du jeu : DestructResource
 // Arrêt (WAKFU_STOP_AT_SWAP) : attend, 10 s au plus, que le fil natif ait traité les images déjà envoyées (captures).
 void Vider();
 // Fil du CP : `op` (écriture visible du CPU) exécutée sur le fil natif quand tout le travail natif envoyé

@@ -101,22 +101,29 @@ void PrintBacktrace() {
     for (USHORT i = 0; i < n; i++) fprintf(stderr, "  [%u] exe+0x%llx\n", i, (unsigned long long)(uintptr_t(frames[i]) - base));
 }
 
-static std::mutex g_ioMutex;   // _lseeki64 + _read/_write : curseur partagé, sérialisé
 int OpenFile(const char* path, bool write, bool create, bool truncate) {
-    int flags = _O_BINARY | (write ? _O_RDWR : _O_RDONLY);
+    int flags = _O_BINARY | _O_NOINHERIT | (write ? _O_RDWR : _O_RDONLY);
     if (create) flags |= _O_CREAT;
     if (truncate) flags |= _O_TRUNC;
     return _open(path, flags, _S_IREAD | _S_IWRITE);
 }
+// Position donnée à chaque appel : plusieurs fils lisent en même temps, sans verrou
+static OVERLAPPED A(uint64_t offset) {
+    OVERLAPPED o{};
+    o.Offset = DWORD(offset);
+    o.OffsetHigh = DWORD(offset >> 32);
+    return o;
+}
 int64_t ReadAt(int fd, void* buf, uint64_t size, uint64_t offset) {
-    std::lock_guard<std::mutex> lock(g_ioMutex);
-    if (_lseeki64(fd, int64_t(offset), SEEK_SET) < 0) return -1;
-    return _read(fd, buf, unsigned(size));
+    OVERLAPPED o = A(offset);
+    DWORD n = 0;
+    if (ReadFile(HANDLE(_get_osfhandle(fd)), buf, DWORD(size), &n, &o)) return n;
+    return GetLastError() == ERROR_HANDLE_EOF ? 0 : -1;
 }
 int64_t WriteAt(int fd, const void* buf, uint64_t size, uint64_t offset) {
-    std::lock_guard<std::mutex> lock(g_ioMutex);
-    if (_lseeki64(fd, int64_t(offset), SEEK_SET) < 0) return -1;
-    return _write(fd, buf, unsigned(size));
+    OVERLAPPED o = A(offset);
+    DWORD n = 0;
+    return WriteFile(HANDLE(_get_osfhandle(fd)), buf, DWORD(size), &n, &o) ? int64_t(n) : -1;
 }
 bool Truncate(int fd, uint64_t size) { return _chsize_s(fd, int64_t(size)) == 0; }
 void CloseFile(int fd) { _close(fd); }
@@ -247,7 +254,7 @@ void* ReserveGuestMemory(uint64_t size) {
     if (p == MAP_FAILED) return nullptr;
     constexpr uint64_t kSize = 0x20000000ull;
     if (size < 0xE0000000ull) return p;
-    const int fd = memfd_create("wakfu-phys", 0);
+    const int fd = memfd_create("wakfu-phys", MFD_CLOEXEC);
     bool ok = fd >= 0 && ftruncate(fd, off_t(kSize)) == 0;
     for (uint64_t view : {0xA0000000ull, 0xC0000000ull})
         ok = ok && mmap((char*)p + view, kSize, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, 0) != MAP_FAILED;
@@ -277,7 +284,7 @@ void PrintBacktrace() {
 }
 
 int OpenFile(const char* path, bool write, bool create, bool truncate) {
-    int flags = write ? O_RDWR : O_RDONLY;
+    int flags = O_CLOEXEC | (write ? O_RDWR : O_RDONLY);
     if (create) flags |= O_CREAT;
     if (truncate) flags |= O_TRUNC;
     return open(path, flags, 0644);

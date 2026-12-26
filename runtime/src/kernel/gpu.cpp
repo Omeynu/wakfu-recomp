@@ -109,6 +109,8 @@ void StartSystemThreads() {
             next += std::chrono::microseconds(16667);
             platform::SleepUntil(next);
             double retard = std::chrono::duration<double, std::milli>(Clock::now() - next).count();
+            // PC sorti de veille, processus suspendu : le temps perdu n'est pas rattrapé (le jeu s'accélérerait)
+            if (retard > 250) next = Clock::now(), bilan = next + std::chrono::seconds(10), retard = 0;
             retardSomme += retard; retardMax = std::max(retardMax, retard); ++reveils; enRetard += retard > 2.0;
             if (next >= bilan) {   // > 2 ms de retard : le jeu risque de rater la synchro (image de 33,3 ms)
                 fprintf(stderr, "[vblank] 10 s : %u réveils, retard moyen %.2f ms, max %.2f ms, %u à plus de 2 ms\n",
@@ -230,7 +232,7 @@ static void OnGpuSwap(uint32_t n) {
     }
 }
 
-namespace wk { void SuccesImage(); }   // kernel/xam.cpp
+namespace wk { void SuccesImage(); void MemoireImage(); }   // kernel/xam.cpp, kernel/core.cpp
 
 WK_IMPORT(VdSwap) {
     trace::g_frame++;
@@ -242,6 +244,7 @@ WK_IMPORT(VdSwap) {
     St32(buf, 0xC0000000u | (62u << 16) | (kCpSwapOpcode << 8));
     St32(buf + 4, kCpSwapMagic);
     St32(buf + 8, n);
+    MemoireImage();
     SuccesImage();   // RecompLauncher : messages du canal (sans lanceur : rien)
     Ret(ctx, 0);
 }

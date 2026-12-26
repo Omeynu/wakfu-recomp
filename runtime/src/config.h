@@ -48,6 +48,7 @@ struct Config {
     bool afficherPerfs = false;              // img/s, GPU et CPU (fil natif) par image en haut à droite de l'image
     std::string perfKey = "F3";             // touche (nom SDL) qui affiche ou masque ce cadre en jeu
     bool notificationsSucces = true;         // « Succès débloqué : <nom> » affiché 4 s (journal dans tous les cas)
+    bool passerParLanceur = true;            // lancé par RecompLauncher : fenêtre du lanceur d'abord (sinon jeu tout de suite)
     // [jeu]
     std::string langue = "auto";             // auto (langue du système) | fr | en | de | es | it | ja
     // [touches] commande de la manette -> nom de touche SDL (« Return », « Z »…), remplace les touches par défaut
@@ -73,8 +74,8 @@ std::string Prereglage(const Config& c);   // préréglage dont *c a les valeurs
 // Langue du jeu : code XC_LANGUAGE (1 anglais, 2 japonais, 3 allemand, 4 français, 5 espagnol, 6 italien).
 // « auto » : `systeme` (« fr_FR », « de-DE »…) si le jeu a cette langue, sinon anglais.
 int LangueXbox(const std::string& choix, const std::string& systeme);
-// Messages affichés pendant le jeu, dans sa langue ; japonais : anglais (la police des messages n'a pas ses caractères)
-enum class Message { Capture, Succes, ImagesParSeconde };
+// Textes montrés par le jeu hôte, dans la langue du jeu (Joueur : nom de profil, ASCII)
+enum class Message { Capture, Succes, ImagesParSeconde, Joueur, DisqueDur, RenduImpossible };
 const char* TexteJeu(Message m);
 std::string LangueSysteme();   // Windows : GetUserDefaultLocaleName ; ailleurs : LC_ALL, LC_MESSAGES, LANG
 extern const char* const kControls[];   // noms des commandes de [touches], terminé par nullptr

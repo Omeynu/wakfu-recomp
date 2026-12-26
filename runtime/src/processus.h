@@ -24,7 +24,7 @@ struct GuestThread {
 };
 GuestThread* CurrentThread();
 GuestThread* FindThreadByKthread(uint32_t kthread);
-// Alloue pile, PCR et KTHREAD (en-tête dispatcher de type thread, non signalé).
+// Alloue pile, PCR et KTHREAD (en-tête dispatcher de type thread, non signalé) ; nul si la mémoire manque.
 GuestThread* CreateGuestThread(uint32_t stackSize);
 // Lie le thread hôte courant au thread invité et prépare le contexte (r1, r13, FPSCR).
 void AttachThread(GuestThread* t, PPCContext& ctx);

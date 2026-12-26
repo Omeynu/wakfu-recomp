@@ -32,6 +32,7 @@ void Convertir(const Disposition& d, uint32_t l, uint8_t* dst);
 
 // --- Fil du jeu (crochets) ---
 void TextureEcrite(uint32_t tex);     // LockRect / UnlockRect (en-tête de texture, constante de lecture en +28)
+void PagesRendues(uint32_t base, uint32_t taille);   // mémoire physique bientôt réutilisée : contenu à relire
 void AtlasModifie(uint32_t base);     // lettres nettes ajoutées (police.h), adresse physique de base
 void TextureDetruite(uint32_t res);   // DestructResource 821BB548 (avant l'original)
 

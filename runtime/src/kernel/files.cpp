@@ -3,6 +3,7 @@
 //   autres racines (cache:, save:, …) -> <données>/<racine>/, inscriptible
 // Résolution insensible à la casse ; liens symboliques ObCreateSymbolicLink appliqués avant.
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstdio>
 #include <chrono>
@@ -10,6 +11,7 @@
 #include <filesystem>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 #include "../platform.h"
@@ -26,7 +28,7 @@ namespace {
 constexpr uint32_t STATUS_END_OF_FILE = 0xC0000011, STATUS_NO_MORE_FILES = 0x80000006,
                    STATUS_INVALID_HANDLE = 0xC0000008, STATUS_ACCESS_DENIED = 0xC0000022,
                    STATUS_OBJECT_NAME_COLLISION = 0xC0000035,
-                   STATUS_INVALID_INFO_CLASS = 0xC0000003;
+                   STATUS_INVALID_INFO_CLASS = 0xC0000003, STATUS_DIRECTORY_NOT_EMPTY = 0xC0000101;
 
 struct File {
     int fd = -1;
@@ -35,6 +37,8 @@ struct File {
     std::vector<std::string> entries;   // énumération de dossier
     size_t dirPos = 0;
     uint64_t pos = 0;
+    bool lectureSeule = false, supprimer = false;   // supprimer : à la fermeture, comme NT
+    std::atomic<int> handles{1};                    // NtDuplicateObject
 };
 
 std::mutex g_fsMutex;
@@ -193,6 +197,7 @@ uint32_t OpenCommon(PPCContext& ctx, uint32_t handleOut, uint32_t access, uint32
     auto* f = new File();
     f->guestPath = path;
     f->hostPath = t.host;
+    f->lectureSeule = t.readOnly;
     if ((exists && st.dir) || (!exists && (options & 1))) {   // FILE_DIRECTORY_FILE
         if (!exists) { std::error_code ec; fs::create_directory(t.host, ec); info = 2; }
         f->dir = true;
@@ -207,7 +212,11 @@ uint32_t OpenCommon(PPCContext& ctx, uint32_t handleOut, uint32_t access, uint32
     }
     St32(handleOut, NewHandle(HandleKind::File, 0, f));
     SetIo(iosb, status, info);
-    fprintf(stderr, "[fichier] ouvert %s -> %s\n", path.c_str(), t.host.c_str());
+    {   // une ligne par fichier (le jeu rouvre sans cesse les mêmes)
+        static std::set<std::string> vus;
+        std::lock_guard<std::mutex> lock(g_fsMutex);
+        if (vus.insert(t.host).second) fprintf(stderr, "[fichier] ouvert %s -> %s\n", path.c_str(), t.host.c_str());
+    }
     // Sauvegarde de partie ouverte en lecture seule : signalée à RecompLauncher
     if (!wantsWrite && exists && Lower(path) == "save:\\savegame.txt") SauvegardeChargee();
     (void)ctx;
@@ -243,9 +252,13 @@ std::string ContentDir(const std::string& name, bool create) {
 }
 void CloseFileHandle(void* host) {
     auto* f = static_cast<File*>(host);
+    if (--f->handles) return;
     if (f->fd >= 0) platform::CloseFile(f->fd);
+    std::error_code ec;
+    if (f->supprimer && !fs::remove(f->hostPath, ec)) fprintf(stderr, "[fichier] suppression impossible : %s\n", f->hostPath.c_str());
     delete f;
 }
+void RetenirFichier(void* host) { static_cast<File*>(host)->handles++; }
 }  // namespace wk
 
 WK_IMPORT(NtCreateFile) {
@@ -338,7 +351,10 @@ WK_IMPORT(NtSetInformationFile) {
         case 20: case 19:                                                            // fin / allocation
             if (f->fd >= 0 && !platform::Truncate(f->fd, Ld64(in))) status = STATUS_ACCESS_DENIED; break;
         case 13:                                                                     // suppression
-            if (Ld8(in)) { std::error_code ec; if (!fs::remove(f->hostPath, ec)) status = STATUS_ACCESS_DENIED; } break;
+            if (f->lectureSeule) status = STATUS_ACCESS_DENIED;
+            else if (std::error_code ec; Ld8(in) && f->dir && !fs::is_empty(f->hostPath, ec)) status = STATUS_DIRECTORY_NOT_EMPTY;
+            else f->supprimer = Ld8(in);
+            break;
         default:
             fprintf(stderr, "[fichier] NtSetInformationFile classe %u non gérée\n", cls);
             status = STATUS_INVALID_INFO_CLASS;

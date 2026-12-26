@@ -211,6 +211,8 @@ const Entree kTextes[] = {
                  "The game ran out of memory. Close other programs, then try again." },
     { T_Sortie5, "Le jeu s'est arrêté sur une erreur.", "The game stopped because of an error." },
     { T_Sortie6, "Le jeu a planté.", "The game crashed." },
+    { T_Sortie7, "La carte graphique n'a pas pu afficher le jeu. Mettez à jour son pilote (Vulkan 1.3).",
+      "The graphics card could not display the game. Update its driver (Vulkan 1.3)." },
     { T_VoirJournalJeu, "Voir le journal du jeu", "View the game log" },
     { T_Fermer, "Fermer", "Close" },
 
@@ -296,6 +298,9 @@ const Entree kTextes[] = {
     { T_Deuteranopie, "Deutéranopie (vert)", "Deuteranopia (green)" },
     { T_Tritanopie, "Tritanopie (bleu)", "Tritanopia (blue)" },
     { T_NotifSuccesAide, "« Succès débloqué » affiché 4 secondes", "\"Achievement unlocked\" shown for 4 seconds" },
+    { T_ParLanceur, "Ouvrir ce lanceur d'abord", "Open this launcher first" },
+    { T_ParLanceurAide, "Quand vous jouez depuis RecompLauncher. Non : le jeu démarre tout de suite, et cette option se change alors dans RecompLauncher",
+      "When you play from RecompLauncher. No: the game starts right away, and this option is then changed in RecompLauncher" },
     { T_OngletManette, "Manette", "Controller" },
     { T_ManetteAide, "Cliquez sur un bouton du jeu, puis appuyez sur le bouton voulu de la manette. Un même bouton peut en commander plusieurs.",
       "Click a game button, then press the button you want on the controller. One button can drive several." },

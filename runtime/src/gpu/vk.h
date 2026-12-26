@@ -107,4 +107,11 @@ template <class F> void Context::Submit(F record) {
     EndOneShot(cmd);
 }
 
+// Appelée (tout fil) quand le GPU ne répond plus : VK_ERROR_DEVICE_LOST est définitif. Nulle : rien.
+extern void (*g_gpuPerdu)();
+inline VkResult GpuVerifier(VkResult r) {
+    if (r == VK_ERROR_DEVICE_LOST && g_gpuPerdu) g_gpuPerdu();
+    return r;
+}
+
 }  // namespace wk::vk

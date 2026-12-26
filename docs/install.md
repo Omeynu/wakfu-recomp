@@ -34,7 +34,9 @@ the **Play** screen.
 2. Give it your game package and title update 2.
 3. Start the setup, which recompiles the game.
 
-Your copy of the game is no longer needed after that. Settings are on the game's page and in Big Picture mode.
+Your copy of the game is no longer needed after that. **Play** opens the game's own launcher; press **Play** there to start. To
+start the game right away instead, change **When you press Play** in the game's settings, or turn off **Settings > Sound and
+controller > Open this launcher first**.
 
 ## Where your files are
 

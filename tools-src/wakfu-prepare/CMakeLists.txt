@@ -30,6 +30,10 @@ foreach(t wakfu-prepare test_extract)
 endforeach()
 if(WIN32)
     target_link_options(wakfu-prepare PRIVATE -municode)   # point d'entrée wmain : chemins Unicode
+    # XenonRecomp lit ses arguments en « char » : page de codes UTF-8 (nom d'utilisateur dans un autre alphabet)
+    enable_language(RC)
+    file(WRITE ${CMAKE_BINARY_DIR}/utf8.rc "1 24 \"${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/src/wakfu.manifest\"\n")
+    target_sources(XenonRecomp PRIVATE ${CMAKE_BINARY_DIR}/utf8.rc)
 endif()
 
 enable_testing()

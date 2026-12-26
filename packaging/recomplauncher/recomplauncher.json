@@ -19,13 +19,14 @@
     }
   ],
   "start": {
-    "program": ["WakfuRecomp.exe", "WakfuRecomp"]
+    "program": ["WakfuRecomp.exe", "WakfuRecomp"],
+    "opens": "launcher"
   },
   "prepare": {
     "program": ["WakfuRecomp.exe", "WakfuRecomp"],
     "args": ["--sans-lancer", "{input:game}", "{input:update}"],
     "label": "Recompiling the game on your PC (a few minutes to an hour)",
-    "done": ["{local}/wakfu-recomp/pret"],
+    "done": ["{data}/pret"],
     "keeps_copy": true
   },
   "system": {
@@ -34,7 +35,10 @@
   },
   "saves": ["{config}/WakfuRecomp", "{local}/wakfu-recomp/userdata"],
   "folders": {
-    "game": [{ "path": "{local}/wakfu-recomp/work/game" }],
+    "game": [
+      { "path": "{local}/WakfuRecomp/work/game", "if": "{local}/WakfuRecomp/work/game" },
+      { "path": "{local}/wakfu-recomp/work/game" }
+    ],
     "saves": [
       { "path": "{local}/wakfu-recomp/userdata", "if": "{local}/wakfu-recomp/wakfu" },
       { "path": "{config}/WakfuRecomp" }
@@ -186,6 +190,17 @@
       "help": "Music and effects are set in the game's own menu.",
       "slider": { "key": "audio/volume", "min": 0, "max": 1, "step": 0.05, "format": "%.2f" },
       "defaults": { "audio/volume": "1" }
+    },
+    {
+      "id": "own_launcher",
+      "group": "Sound and comfort",
+      "label": "When you press Play",
+      "help": "The game's own launcher has every setting, save backups and the recompile button.",
+      "choices": [
+        { "label": "Open the game's launcher", "set": { "confort/passer_par_lanceur": "true" } },
+        { "label": "Start the game right away", "set": { "confort/passer_par_lanceur": "false" } }
+      ],
+      "defaults": { "confort/passer_par_lanceur": "true" }
     },
     {
       "id": "skip_logos",

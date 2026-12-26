@@ -130,6 +130,8 @@ void journal(const std::string& s) { g_suiviFenetre.ligne(s); }
 
 FILE* ouvrirJournal(const fs::path& p)
 {
+    std::error_code ec;
+    if (fs::file_size(p, ec) > (4u << 20) && !ec) fs::remove(p, ec);   // sinon il grossit à chaque compilation
 #ifdef _WIN32
     return _wfopen(p.c_str(), L"ab");
 #else
@@ -494,6 +496,7 @@ struct App
     int attenteTouche = -1;          // commande en attente d'une touche (onglet Clavier)
     int attenteBouton = -1;          // bouton du jeu en attente d'un bouton de manette (onglet Manette)
     int ongletForce = -1;            // capture : onglet à afficher
+    bool captureBas = false;         // capture : bas de la liste, dernière ligne choisie
     int onglet = 0;                  // réglages
     int ligne = 0, ligneChoisie = 0; // réglages : ligne dessinée, ligne sous la souris ou sélectionnée (panneau d'aide)
     float ligneY = 0;
@@ -504,6 +507,7 @@ struct App
     bool imagesChargees = false;
     bool aJour = true;               // C++ généré par cette version des outils (sinon : inviter à recompiler)
     std::atomic<bool> jeuEnCours{ false };
+    bool jeuLance = false;           // fenêtre cachée pour le jeu : finJeu à faire quand jeuEnCours retombe
     std::atomic<int> codeJeu{ 0 };
     std::string messageJeu;
     bool confirmerRecompilation = false, confirmerQuitter = false, quitter = false;
@@ -672,7 +676,7 @@ struct App
         if (in.D.empty() || data.empty()) return;   // dossier pas encore ouvert : rien à écrire (chemins relatifs sinon)
         if (!enregistrerReglages()) return;
         messageJeu.clear();
-        jeuEnCours = true;
+        jeuEnCours = jeuLance = true;
         SDL_HideWindow(win);
         if (fil.joinable()) fil.join();
         fil = std::thread([this] {
@@ -687,17 +691,19 @@ struct App
 
     void finJeu()
     {
+        jeuLance = false;
         if (fil.joinable()) fil.join();
         SDL_ShowWindow(win);
         SDL_RaiseWindow(win);
         chargerReglages();   // position et taille de la fenêtre écrites par le jeu à sa fermeture
         int rc = codeJeu;
-        // Codes de sortie de wakfu.exe : 0 normal, 2 usage, 3 fichiers du jeu invalides, 4 mémoire, 5 erreur fatale, 6 plantage
+        // Codes de sortie de wakfu.exe : 0 normal, 2 usage, 3 fichiers du jeu invalides, 4 mémoire, 5 erreur fatale, 6 plantage, 7 rendu impossible
         if (rc == 0) messageJeu.clear();
         else if (rc == 3) messageJeu = tr(T_Sortie3);
         else if (rc == 4) messageJeu = tr(T_Sortie4);
         else if (rc == 5) messageJeu = tr(T_Sortie5);
         else if (rc == 6) messageJeu = tr(T_Sortie6);
+        else if (rc == 7) messageJeu = tr(T_Sortie7);
         else messageJeu = fmt(tr(T_SortieCode), rc);
     }
 
@@ -1384,6 +1390,11 @@ struct App
         ouiNon("##perfs", &c.afficherPerfs);
         ligneReglage(tr(T_NotifSucces), tr(T_NotifSuccesAide));
         ouiNon("##succes", &c.notificationsSucces);
+        if (parRecompLauncher() || !c.passerParLanceur)   // sans effet ailleurs
+        {
+            ligneReglage(tr(T_ParLanceur), tr(T_ParLanceurAide));
+            ouiNon("##lanceur", &c.passerParLanceur);
+        }
         ligneReglage(tr(T_Langue), tr(T_LangueAide));
         liste<std::string>("##langue", &c.langue, { { "auto", tr(T_LangueAuto) }, { "fr", "Français" }, { "en", "English" },
             { "de", "Deutsch" }, { "es", "Español" }, { "it", "Italiano" }, { "ja", "日本語" } });
@@ -1565,6 +1576,7 @@ struct App
         if (onglet == 2) ongletSon();
         if (onglet == 3) ongletClavier();
         if (onglet == 4) ongletManette();
+        if (captureBas) ImGui::SetScrollHereY(1), ligneChoisie = ligne;
         ImGui::EndChild();
         if (lignes)   // panneau d'aide du réglage choisi
         {
@@ -1917,7 +1929,9 @@ struct App
             if (garder) { ImGui::Dummy(ImVec2(0, S(8))); caseGarder(); }
             if (contenu) { ImGui::Dummy(ImVec2(0, S(8))); contenu(); }
             ImGui::Dummy(ImVec2(0, S(18)));
-            if (bouton(tr(T_Annuler), false, ImVec2(0, S(42)))) { *ouvert = false; ImGui::CloseCurrentPopup(); }
+            // B ou Échap : Annuler (pas si une liste est ouverte par-dessus : elle se ferme d'abord)
+            const bool fermer = ImGui::IsWindowFocused() && (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false));
+            if (bouton(tr(T_Annuler), false, ImVec2(0, S(42))) || fermer) { *ouvert = false; ImGui::CloseCurrentPopup(); }
             float w = largeurBouton(oui) + S(24);
             ImGui::SameLine(ImGui::GetWindowWidth() - S(32) - w);
             if (bouton(oui, true, ImVec2(w, S(42)))) { *ouvert = false; r = true; ImGui::CloseCurrentPopup(); }
@@ -2166,7 +2180,8 @@ struct App
         pas.push_back({ "13-reglages-affichage", [this] { chargerImages(); finRecompilation = false; ecran = Ecran::Reglages; ongletForce = 0; }, aucun });
         pas.push_back({ "14-reglages-image", [this] { ongletForce = 1; }, aucun });
         pas.push_back({ "15-reglages-son-manette", [this] { ongletForce = 2; }, aucun });
-        pas.push_back({ "16-reglages-clavier", [this] { ongletForce = 3; c.keys["a"] = "Space"; attenteTouche = 5; }, aucun });
+        pas.push_back({ "15b-reglages-son-bas", [this] { captureBas = true; }, aucun });
+        pas.push_back({ "16-reglages-clavier", [this] { captureBas = false; ongletForce = 3; c.keys["a"] = "Space"; attenteTouche = 5; }, aucun });
         pas.push_back({ "16b-reglages-manette", [this] { ongletForce = 4; attenteTouche = -1; c.pad["a"] = "b"; c.pad["y"] = "aucun"; attenteBouton = 4; }, aucun });
         pas.push_back({ "17-jouer", [this] { ongletForce = -1; attenteTouche = -1; attenteBouton = -1; c.keys.clear(); c.pad.clear(); ecran = Ecran::Jouer; }, aucun });
         pas.push_back({ "18-jouer-plantage", [this] { codeJeu = 6; finJeu(); }, aucun });
@@ -2273,11 +2288,8 @@ struct App
             bool fini;
             { std::lock_guard l(g_t.m); fini = g_t.fini; }
             if (fini && job != Job::Aucun) finTravail();
-            if (attendre)
-            {
-                if (!jeuEnCours && (SDL_GetWindowFlags(win) & SDL_WINDOW_HIDDEN)) finJeu();
-                continue;
-            }
+            if (jeuLance && !jeuEnCours) { finJeu(); continue; }   // même s'il a échoué avant ce tour de boucle : fenêtre jamais laissée cachée
+            if (attendre) continue;
             ImGui_ImplSDLRenderer3_NewFrame();
             ImGui_ImplSDL3_NewFrame();
             ImGui::NewFrame();
@@ -2293,7 +2305,7 @@ struct App
         }
         if (job != Job::Aucun || jeuEnCours) quitterDeSuite();   // fil de travail bloqué sur un outil : arrêté avec nous
         if (fil.joinable()) fil.join();
-        return 0;
+        return parRecompLauncher() ? codeJeu.load() & 255 : 0;   // RecompLauncher : code de la dernière partie (rapport de plantage)
     }
 };
 
@@ -2365,8 +2377,10 @@ int guiMain()
     CreateMutexW(nullptr, FALSE, L"Local\\WakfuRecomp-lanceur");
     if (GetLastError() == ERROR_ALREADY_EXISTS && !std::getenv("WAKFURECOMP_CAPTURE"))
     {
-        const std::string t = tr(T_TitreFenetre);
-        if (HWND f = FindWindowW(nullptr, fs::path(reinterpret_cast<const char8_t*>(t.c_str())).c_str()))
+        HWND f = FindWindowW(nullptr, fromU8(tr(T_TitreFenetre)).c_str());
+        if (!f || !IsWindowVisible(f))   // caché pendant la partie : fenêtre du jeu
+            if (HWND j = FindWindowW(nullptr, L"Islands of Wakfu")) f = j;
+        if (f && IsWindowVisible(f))
         {
             if (IsIconic(f)) ShowWindow(f, SW_RESTORE);
             SetForegroundWindow(f);
@@ -2376,8 +2390,11 @@ int guiMain()
 #endif
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return erreurBoite(std::string("SDL_Init : ") + SDL_GetError());
     App app;
+    int code = 0;
     try
     {
+        const char* rlMode = std::getenv("RECOMPLAUNCHER_MODE");   // Big Picture : plein écran, agrandi pour être lu de loin
+        const bool salon = parRecompLauncher() && rlMode && std::strcmp(rlMode, "bigpicture") == 0;
         app.win = SDL_CreateWindow(tr(T_TitreFenetre), 1120, 700, SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN);
         if (!app.win) return erreurBoite(std::string("SDL_CreateWindow : ") + SDL_GetError());
         // Tailles SDL3 : en pixels sous Windows et X11 (densité 1 ; 200 % -> échelle 2, fenêtre 2240 pixels), en points
@@ -2386,11 +2403,15 @@ int guiMain()
         g_s = std::clamp(SDL_GetWindowDisplayScale(app.win), 1.0f, 3.0f);
         SDL_Rect ub;   // la fenêtre doit tenir dans l'écran (barre des tâches comprise)
         if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &ub) && ub.w > 0 && ub.h > 0)
-            g_s = std::max(1.0f, std::min({ g_s, ub.w * d / 1160.0f, ub.h * d / 740.0f }));
+        {
+            const float tient = std::min(ub.w * d / 1160.0f, ub.h * d / 740.0f);
+            g_s = std::max(1.0f, salon ? std::min(tient, 3.0f) : std::min(g_s, tient));
+        }
         if (const char* e = std::getenv("WAKFURECOMP_ECHELLE")) g_s = std::clamp(float(std::atof(e)), 1.0f, 3.0f);
         g_s /= d;
         SDL_SetWindowSize(app.win, int(1120 * g_s), int(700 * g_s));
         SDL_SetWindowPosition(app.win, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        if (salon) SDL_SetWindowFullscreen(app.win, true);
         SDL_ShowWindow(app.win);
         app.ren = SDL_CreateRenderer(app.win, nullptr);
         if (!app.ren) app.ren = SDL_CreateRenderer(app.win, SDL_SOFTWARE_RENDERER);   // sans pilote graphique utilisable
@@ -2421,7 +2442,7 @@ int guiMain()
         ImGui_ImplSDL3_InitForSDLRenderer(app.win, app.ren);
         ImGui_ImplSDLRenderer3_Init(app.ren);
         app.demarrer();
-        app.boucle();
+        code = app.boucle();
     }
     catch (const std::exception& e)
     {
@@ -2438,7 +2459,7 @@ int guiMain()
     SDL_DestroyWindow(app.win);
     SDL_Quit();
     if (g_t.journal) std::fclose(g_t.journal);
-    return 0;
+    return code;
 }
 
 } // namespace wk

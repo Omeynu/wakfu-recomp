@@ -20,7 +20,6 @@
 #include <thread>
 #include <tuple>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 #include "config.h"
 #include "kernel/window.h"
@@ -31,6 +30,7 @@
 #include "natif/interfaces.h"
 #include "natif/journal.h"
 #include "natif/tampons.h"
+#include "natif/textures.h"
 #include "platform.h"
 #include "quit.h"
 #include "png.h"
@@ -71,7 +71,7 @@ bool CaptureVoulue(uint32_t n, std::string* chemin) {
     return true;
 }
 
-enum class Op { Surface, Texture, Cible, Profondeur, Effacer, Resoudre, Dessiner, Echange, Rappel };
+enum class Op { Surface, Texture, Cible, Profondeur, Effacer, Resoudre, Dessiner, Echange, Rappel, Liberee, Detruite };
 struct Commande {
     Op op;
     uint32_t a = 0, b = 0, c = 0, d = 0, e = 0;   // selon op (voir les fonctions publiques)
@@ -159,7 +159,6 @@ uint64_t g_serieConstantes[2] = {};
 // objets qui partagent la mémoire ; l'en-tête porte l'adresse virtuelle (A9B98000), le device la physique (09B98000).
 uint32_t Base(uint32_t mot1) { return mot1 & 0x1FFFF000u; }
 uint32_t BaseTexture(uint32_t tex) { return Base(Ld32(tex + 32)); }
-std::unordered_set<uint32_t> g_basesResolues;   // fil du jeu : destinations de resolve (DestinationResolve)
 void DescriptionTexture(uint32_t tex, Commande& c) {
     const uint32_t m1 = Ld32(tex + 32), m2 = Ld32(tex + 36);
     c.format = m1 & 0x3F;
@@ -201,6 +200,8 @@ struct Natif {
     VkFormat d24s8 = VK_FORMAT_D24_UNORM_S8_UINT;
     std::unordered_map<uint32_t, ImageNative> surfaces, textures;
     std::vector<std::pair<uint32_t, ImageNative>> aDetruire;   // (image où la détruire, image)
+    struct SurfaceDetruite { uint32_t image, surf; VkImage img; };
+    std::vector<SurfaceDetruite> surfacesDetruites;   // à retirer à `image`, sauf si recréée entre-temps à la même adresse
     uint32_t rt[4]{}, ds = 0;
     bool passe = false;
     uint32_t passeRt[4]{}, passeDs = 0;
@@ -296,7 +297,7 @@ bool LotEnvoye(int s, std::chrono::microseconds delai) {
 }
 VkResult AttendreLot(int s, std::chrono::microseconds delai = std::chrono::hours(1)) {
     if (!LotEnvoye(s, delai)) return VK_TIMEOUT;
-    return vkWaitForFences(n.vk->device, 1, &n.fences[s], VK_TRUE, uint64_t(std::chrono::nanoseconds(delai).count()));
+    return vk::GpuVerifier(vkWaitForFences(n.vk->device, 1, &n.fences[s], VK_TRUE, uint64_t(std::chrono::nanoseconds(delai).count())));
 }
 
 VkCommandBuffer Cmd() {
@@ -366,7 +367,7 @@ void BoucleEnvoi() {
             m = g_envoi.file.front();
             g_envoi.file.pop_front();
         }
-        vkWaitForFences(n.vk->device, 1, &fini, VK_TRUE, UINT64_MAX);
+        vk::GpuVerifier(vkWaitForFences(n.vk->device, 1, &fini, VK_TRUE, UINT64_MAX));
         {   // 1 ms au plus : un écran synchronisé peut bloquer la présentation, le jeu ne l'attend pas
             std::unique_lock<std::mutex> l(g_envoi.mutex);
             g_envoi.cv.wait_for(l, std::chrono::milliseconds(1), [] { return !g_envoi.presse; });
@@ -378,7 +379,7 @@ void BoucleEnvoi() {
         si.pCommandBuffers = m.cmds;
         {
             std::lock_guard<std::mutex> l(n.vk->queueLock);
-            vkQueueSubmit(n.vk->queue, 1, &si, fini);
+            vk::GpuVerifier(vkQueueSubmit(n.vk->queue, 1, &si, fini));
             if (m.lot) vkQueueSubmit(n.vk->queue, 0, nullptr, m.lot);
         }
         {
@@ -436,7 +437,7 @@ void Soumettre(bool attendre) {
     if (journal::actif) Confier(n.fences[n.slot]), n.misSlot[n.slot] = n.mis;
     else {
         std::lock_guard<std::mutex> l(n.vk->queueLock);
-        vkQueueSubmit(n.vk->queue, 1, &si, n.fences[n.slot]);
+        vk::GpuVerifier(vkQueueSubmit(n.vk->queue, 1, &si, n.fences[n.slot]));
     }
     if (attendre) {
         const Poste p = Basculer(kAttente);
@@ -507,6 +508,13 @@ void Remplacer(std::unordered_map<uint32_t, ImageNative>& m, uint32_t cle, const
     if (it != m.end()) n.aDetruire.push_back({n.image + 2, it->second});   // encore utilisée par les lots en vol
     m[cle] = img;
     n.versionTextures++;
+}
+
+// Image oubliée sans remplaçante ; rend l'élément suivant.
+auto OublierImage(std::unordered_map<uint32_t, ImageNative>& m, std::unordered_map<uint32_t, ImageNative>::iterator it) {
+    n.aDetruire.push_back({n.image + 2, it->second});
+    n.versionTextures++;
+    return m.erase(it);
 }
 
 ImageNative* Trouver(std::unordered_map<uint32_t, ImageNative>& m, uint32_t cle) {
@@ -1338,6 +1346,13 @@ void FaireEchange(const Commande& c) {
     }
     journal::Debut();   // après les lots de relecture des captures
     n.slot ^= 1;
+    std::erase_if(n.surfacesDetruites, [](const auto& d) {
+        if (d.image > n.image) return false;
+        const auto it = n.surfaces.find(d.surf);
+        const bool liee = d.surf == n.ds || std::find(n.rt, n.rt + 4, d.surf) != n.rt + 4;
+        if (it != n.surfaces.end() && it->second.img.image == d.img && !liee) OublierImage(n.surfaces, it);
+        return true;
+    });
     for (size_t i = 0; i < n.aDetruire.size();) {
         if (n.aDetruire[i].first <= n.image) {
             ImageNative& d = n.aDetruire[i].second;
@@ -1546,6 +1561,17 @@ void Traiter(Commande& c) {
         case Op::Effacer: Basculer(kPasses); FaireEffacer(c); break;
         case Op::Dessiner: FaireDessiner(*c.draw); break;
         case Op::Echange: Basculer(kEchange); FaireEchange(c); break;
+        case Op::Liberee:   // mémoire rendue par le jeu : destinations de resolve qui s'y trouvaient
+            for (auto it = n.textures.begin(); it != n.textures.end();) {
+                if (it->first - c.a >= c.b) { ++it; continue; }
+                g_persos.erase(it->first);
+                it = OublierImage(n.textures, it);
+            }
+            break;
+        case Op::Detruite:   // gardée 3 images : les images intermédiaires redessinent la précédente
+            if (ImageNative* t = Trouver(n.surfaces, c.a)) n.surfacesDetruites.push_back({n.image + 3, c.a, t->img.image});
+            break;
+        case Op::Resoudre: break;   // traité plus haut
         case Op::Rappel: n.rappels.emplace_back(n.enregistre ? n.soumissions + 1 : n.soumissions, std::move(c.rappel)); break;
     }
 }
@@ -1608,16 +1634,33 @@ void Boucle() {
 }  // namespace
 
 void RenduImpossible(const std::string& cause) {
-    const std::string m = "Le rendu du jeu (Vulkan) ne peut pas démarrer : " + cause + ".";
-    fprintf(stderr, "[natif] %s\n", m.c_str());
-    platform::ShowError("Islands of Wakfu", m + "\n\nDétail : journal du jeu.");
+    fprintf(stderr, "[natif] rendu impossible : %s\n", cause.c_str());
+    platform::ShowError("Islands of Wakfu", std::string(config::TexteJeu(config::Message::RenduImpossible)) + "\n\n" + cause);
     Quit(kExitRender, "rendu natif impossible");
 }
-bool DestinationResolve(uint32_t tex) { return tex && g_basesResolues.count(BaseTexture(tex)); }
+void MemoireRendue(uint32_t a, uint32_t taille) {
+    ::natif::OublierPlage(a, taille);
+    if (a < 0xA0000000u) return;   // tas virtuel : ni texture ni cible
+    const uint32_t base = a & 0x1FFFFFFFu;
+    PagesRendues(base, taille);
+    Commande c{Op::Liberee};
+    c.a = base; c.b = taille;
+    Envoyer(std::move(c));
+}
+void SurfaceDetruite(uint32_t surf) {
+    Commande c{Op::Detruite};
+    c.a = surf;
+    Envoyer(std::move(c));
+}
 bool InitialiserVulkan(std::string* erreur) {
     static vk::Context ctx;
     if (!ctx.Init(erreur)) return false;
     fprintf(stderr, "[rendu] Vulkan : %s\n", ctx.deviceName.c_str());
+    vk::g_gpuPerdu = [] {   // pilote redémarré ou mis à jour, carte débranchée : sinon image figée sans explication
+        static std::atomic<bool> dit{false};
+        if (dit.exchange(true)) for (;;) std::this_thread::sleep_for(std::chrono::hours(1));   // un autre fil quitte déjà
+        RenduImpossible("VK_ERROR_DEVICE_LOST");
+    };
     g_vk.store(&ctx);
     return true;
 }
@@ -1704,7 +1747,6 @@ void Effacer(uint32_t flags, uint32_t rect, uint32_t couleur, float z, uint32_t 
 void Resoudre(uint32_t flags, uint32_t rect, uint32_t tex, uint32_t point, uint32_t niveau, uint32_t couleur, float z,
               uint32_t stencil) {
     if (!tex) return;
-    g_basesResolues.insert(BaseTexture(tex));
     Commande c{Op::Resoudre};
     c.a = flags; c.b = BaseTexture(tex); c.c = stencil; c.d = niveau; c.z = z;
     if (point) c.e = (Ld32(point) & 0xFFFF) << 16 | (Ld32(point + 4) & 0xFFFF);

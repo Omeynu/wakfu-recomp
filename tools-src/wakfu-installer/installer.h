@@ -102,6 +102,7 @@ bool pacmanDisponible();
 void installerDependances();   // pkexec pacman -S --needed
 [[noreturn]] void quitterDeSuite();   // fenêtre fermée pendant un travail : outils arrêtés avec le lanceur
 
+bool parRecompLauncher();   // lancé par RecompLauncher (RECOMPLAUNCHER=1)
 int guiMain();   // lanceur.cpp
 
 } // namespace wk

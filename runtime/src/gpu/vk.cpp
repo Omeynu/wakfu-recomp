@@ -11,6 +11,7 @@
 #endif
 
 namespace wk::vk {
+void (*g_gpuPerdu)() = nullptr;
 
 #define WK_VK_DEFINE(name) PFN_##name name = nullptr;
 WK_VK_GLOBAL(WK_VK_DEFINE)
@@ -251,7 +252,7 @@ void Context::EndOneShot(VkCommandBuffer cmd) {
     si.pCommandBuffers = &cmd;
     {
         std::lock_guard<std::mutex> l(queueLock);
-        vkQueueSubmit(queue, 1, &si, VK_NULL_HANDLE);
+        GpuVerifier(vkQueueSubmit(queue, 1, &si, VK_NULL_HANDLE));
         vkQueueWaitIdle(queue);
     }
     vkFreeCommandBuffers(device, pool, 1, &cmd);

@@ -596,6 +596,39 @@ fs::path dataDir(const fs::path& D)
     return target;
 }
 
+// Témoins « jeu compilé » : <D>/pret (identifiant des outils) et, sous RecompLauncher, {data}/pret, déclaré dans prepare.done de
+// recomplauncher.json. Sans ce dernier, RecompLauncher juge la préparation ratée et rouvre Easy Setup (v1.0.0 sous Windows : il
+// cherchait {local}/wakfu-recomp, le dossier de Linux).
+fs::path temoinRecompLauncher()
+{
+#ifdef _WIN32
+    const fs::path d = envPath(L"RECOMPLAUNCHER_DATA");
+#else
+    const fs::path d = envPath("RECOMPLAUNCHER_DATA");
+#endif
+    return g_recompLauncher && d.is_absolute() ? d / "pret" : fs::path();
+}
+void retirerPret(const fs::path& D)
+{
+    fs::remove(D / "pret");
+    if (const fs::path t = temoinRecompLauncher(); !t.empty()) fs::remove(t);
+}
+void ecrirePret(const fs::path& p, const std::string& id)
+{
+    fs::create_directories(p.parent_path());
+    std::ofstream f(p);
+    f << id;
+    f.close();
+    if (!f) throw Error("écriture impossible : " + u8(p));
+}
+void marquerPret(const Install& in)
+{
+    ecrirePret(in.D / "pret", in.id);
+    if (const fs::path t = temoinRecompLauncher(); !t.empty()) ecrirePret(t, in.id);
+}
+
+bool parRecompLauncher() { return g_recompLauncher; }
+
 bool isPrepared(const Install& in) { return fs::exists(in.G / "patched" / "image.bin"); }
 bool isInstalled(const Install& in) { return isPrepared(in) && fs::exists(in.D / exe("wakfu")); }
 bool isUpToDate(const Install& in)
@@ -935,7 +968,7 @@ bool prepareGame(Install& in, const std::vector<fs::path>& inputs)
         for (auto& i : inputs)   // jamais d'entrée dans work/game, vidé ci-dessous
             if (isInside(i, in.D)) throw Error("l'entrée " + u8(i) + " est dans le dossier de travail " + u8(in.D) + " : la déplacer");
         say("[2/5] Préparation du jeu (extraction, mise à jour)\n");
-        fs::remove(in.D / "pret");
+        retirerPret(in.D);
         supprimerDans(in.D, G);
         fs::remove(in.W / "out" / ".recomp-ok");
         std::vector<Arg> a = { w(exe(in.bin / "wakfu-prepare")), A("-o"), w(G) };
@@ -953,7 +986,7 @@ void buildGame(Install& in)
     const fs::path &D = in.D, &W = in.W, &G = in.G, &T = in.T, &bin = in.bin, sdk = T / kSdk;
     // 3. C++ recompilé (XenonRecomp écrit dans work/out/ppc d'après config/wakfu.toml)
     // Témoin « pret » (prepare.done de recomplauncher.json) : retiré pendant la compilation, réécrit à la fin
-    fs::remove(D / "pret");
+    retirerPret(D);
     fs::path recompDone = W / "out" / ".recomp-ok";
     etape(EtXenon);
     std::string code;
@@ -1032,7 +1065,7 @@ void buildGame(Install& in)
            "\"%~dp0wakfu.exe\" \"%~dp0work\\game\\patched\\image.bin\" \"%~dp0work\\game\\patched\\default.xex\" "
            "\"%~dp0work\\game\\base\" \"%~dp0work\\game\\tu2\" \"" << (dataDir(D) == D / "userdata" ? "%~dp0userdata" : "%APPDATA%\\WakfuRecomp") << "\"\r\n";
 #endif
-    std::ofstream(D / "pret") << in.id;
+    marquerPret(in);
     say("[5/5] Prêt : %s\n  Pour jouer : relancer WakfuRecomp sans argument\n", u8(exe(D / "wakfu")).c_str());
 }
 
@@ -1167,6 +1200,7 @@ std::vector<fs::path> aDesinstaller(const Install& in, bool garder)
 
 void desinstaller(const Install& in, bool garder)
 {
+    retirerPret(in.D);   // celui de RecompLauncher compris : il proposera de réinstaller le jeu
     const fs::path a = appDataDir();
     std::vector<fs::path> gardes;   // fichiers d'entrée (ISO, STFS, TU) rangés là par le joueur : jamais supprimés
     for (auto& p : aDesinstaller(in, garder))
@@ -1356,7 +1390,11 @@ int realMain(const std::vector<fs::path>& args)
     }
 
     // --sans-lancer (RecompLauncher prepare) : rien à faire si le jeu est compilé par cette version des outils
-    if (inputs.empty() && prepared && fs::exists(exe(D / "wakfu")) && (launch || isUpToDate(in))) return launch ? launchGame(in) : 0;
+    if (inputs.empty() && prepared && fs::exists(exe(D / "wakfu")) && (launch || isUpToDate(in)))
+    {
+        if (isUpToDate(in)) marquerPret(in);   // compilé hors de RecompLauncher : son témoin manque encore
+        return launch ? launchGame(in) : 0;
+    }
     if (inputs.empty() && !prepared)
     {
         usage();
@@ -1401,6 +1439,24 @@ int realMain(const std::vector<fs::path>& args)
     return launch ? launchGame(in) : 0;
 }
 
+// Sans argument : fenêtre du lanceur. Lancé par RecompLauncher, l'option passer_par_lanceur peut la sauter ; jeu absent
+// (désinstallé, dossier effacé) : toujours la fenêtre, qui sait le réinstaller.
+bool ouvrirFenetre()
+{
+    if (!g_recompLauncher) return true;
+    try
+    {
+        const fs::path D = defaultWorkDir();
+        if (!fs::exists(D / exe("wakfu")) || !fs::exists(D / "work" / "game" / "patched" / "image.bin")) return true;
+        std::ifstream f(dataDir(D) / "config.toml");
+        std::stringstream ss;
+        ss << f.rdbuf();
+        std::vector<std::string> err;
+        return wk::config::Parse(ss.str(), &err).passerParLanceur;
+    }
+    catch (const std::exception&) { return true; }   // cause affichée par la fenêtre
+}
+
 int principal(const std::vector<fs::path>& args)
 {
     if (g_recompLauncher) g_suivi = &g_suiviRL;
@@ -1420,17 +1476,16 @@ int principal(const std::vector<fs::path>& args)
 #ifdef _WIN32
 int wmain(int argc, wchar_t** argv)
 {
-    if (argc <= 1 && !wk::g_recompLauncher)   // double-clic : fenêtre du lanceur (RecompLauncher : jeu lancé directement)
+    if (wk::g_recompLauncher) SetEnvironmentVariableW(L"WAKFU_JOURNAL", L"1");   // journal.log toujours écrit (joint aux rapports de plantage)
+    if (argc <= 1 && wk::ouvrirFenetre())
     {
         wk::createJob();
         return wk::guiMain();
     }
     if (wk::g_recompLauncher)
     {
-        // RecompLauncher : ni console ni attente ; sorties standard héritées (si valides), outils arrêtés avec nous,
-        // journal du jeu toujours écrit (journal.log, joint aux rapports de plantage)
+        // RecompLauncher : ni console ni attente ; sorties standard héritées (si valides), outils arrêtés avec nous
         wk::createJob();
-        SetEnvironmentVariableW(L"WAKFU_JOURNAL", L"1");
         return wk::principal(std::vector<wk::fs::path>(argv + 1, argv + argc));
     }
     wk::openConsole();
@@ -1446,7 +1501,7 @@ int wmain(int argc, wchar_t** argv)
 #else
 int main(int argc, char** argv)
 {
-    if (argc <= 1 && !wk::g_recompLauncher) return wk::guiMain();   // RecompLauncher (start sans arguments) : jeu lancé directement
+    if (argc <= 1 && wk::ouvrirFenetre()) return wk::guiMain();
     return wk::principal(std::vector<wk::fs::path>(argv + 1, argv + argc));
 }
 #endif

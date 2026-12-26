@@ -206,7 +206,7 @@ void Convertir(const Disposition& d, uint32_t l, uint8_t* dst) {
 // ====================== Générations (fil du jeu -> fil natif) ======================
 namespace {
 std::mutex g_mu;
-std::unordered_map<uint32_t, uint32_t> g_gen;   // adresse physique de base -> génération
+std::atomic<uint32_t> g_gen[kPhysTaille >> 12];   // génération par page physique de base ; jamais remise à zéro
 std::vector<uint32_t> g_detruites;               // bases détruites, évincées au prochain lot
 std::atomic<uint32_t> g_epoque{1};               // change à chaque écriture : rien à vérifier tant qu'elle est stable
 
@@ -216,12 +216,18 @@ uint32_t BaseEnTete(uint32_t res) {
     const uint32_t f0 = Ld32(res + 28);
     return (f0 & 3) == 2 ? Ld32(res + 32) & 0x1FFFF000u : 0;   // constante de lecture de texture
 }
-uint32_t Generation(uint32_t base) {
-    std::lock_guard l(g_mu);
-    auto it = g_gen.find(base);
-    return it == g_gen.end() ? 0 : it->second;
+uint32_t Generation(uint32_t base) { return g_gen[base >> 12].load(std::memory_order_acquire); }
+void Changee(uint32_t base) {
+    g_gen[base >> 12].fetch_add(1, std::memory_order_release);
+    g_epoque.fetch_add(1, std::memory_order_release);
 }
 }  // namespace
+void PagesRendues(uint32_t base, uint32_t taille) {
+    for (uint32_t a = base & ~0xFFFu; a < std::min(base + taille, kPhysTaille); a += 4096) {
+        OublierLettres(a);
+        Changee(a);
+    }
+}
 
 void TextureEcrite(uint32_t tex) {
     const uint32_t b = BaseEnTete(tex);
@@ -231,15 +237,9 @@ void TextureEcrite(uint32_t tex) {
         const uint32_t type = Ld32(tex) & 0xF;
         if (!(vus & (1u << type))) { vus |= 1u << type; fprintf(stderr, "[natif tex] Lock/Unlock : type %u\n", type); }
     }
-    std::lock_guard l(g_mu);
-    g_gen[b]++;
-    g_epoque.fetch_add(1, std::memory_order_release);
+    Changee(b);
 }
-void AtlasModifie(uint32_t base) {
-    std::lock_guard l(g_mu);
-    g_gen[base]++;
-    g_epoque.fetch_add(1, std::memory_order_release);
-}
+void AtlasModifie(uint32_t base) { Changee(base); }
 void TextureDetruite(uint32_t res) {
     // Common (+0) : type de ressource sur les 4 bits bas ; relevé une fois par type pour vérifier la valeur des textures
     const uint32_t type = res ? Ld32(res) & 0xF : 0;
@@ -248,12 +248,12 @@ void TextureDetruite(uint32_t res) {
         static uint32_t vus = 0;
         if (b && !(vus & (1u << type))) { vus |= 1u << type; fprintf(stderr, "[natif tex] DestructResource : type %u avec constante de texture\n", type); }
     }
+    if (type > kTypeTexture) SurfaceDetruite(res);
     if (!b || type != kTypeTexture) return;
     OublierLettres(b);
+    Changee(b);
     std::lock_guard l(g_mu);
-    g_gen[b]++;
     g_detruites.push_back(b);
-    g_epoque.fetch_add(1, std::memory_order_release);
 }
 
 // ====================== Cache (fil natif) ======================
@@ -457,7 +457,6 @@ void TexturesLot(uint32_t image) {
     {
         std::lock_guard l(g_mu);
         detruites.swap(g_detruites);
-        for (uint32_t b : detruites) g_gen.erase(b);   // l'entrée évincée ne sera plus comparée
     }
     if (!detruites.empty()) {
         std::sort(detruites.begin(), detruites.end());

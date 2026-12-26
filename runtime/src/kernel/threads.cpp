@@ -33,6 +33,7 @@ void ThreadMain(GuestThread* t, uint32_t xapiStartup, uint32_t start, uint32_t c
         code = e.code;
     }
     fprintf(stderr, "[thread %u] fin, code %08X\n", t->threadId, code);
+    Free(Heap::Stack, t->stackBase);   // plus de code invité sur ce fil ; KTHREAD gardé (handles encore ouverts)
     std::lock_guard<std::mutex> lock(g_kernelLock);
     St32(t->kthread + 0x18, code);
     SignalLocked(t->kthread, 1);
@@ -74,6 +75,7 @@ WK_IMPORT(ExCreateThread) {
     // (handle*, taille de pile, id*, xapi_startup, start, contexte, drapeaux)
     const uint32_t flags = ctx.r9.u32;
     GuestThread* t = CreateGuestThread(ctx.r4.u32 ? ctx.r4.u32 : 0x10000);
+    if (!t) { Ret(ctx, STATUS_NO_MEMORY); return; }
     t->suspendCount = (flags & 1) ? 1 : 0;   // CREATE_SUSPENDED
     if (ctx.r3.u32) St32(ctx.r3.u32, NewHandle(HandleKind::Object, t->kthread));
     if (ctx.r5.u32) St32(ctx.r5.u32, t->threadId);
@@ -132,7 +134,7 @@ WK_IMPORT(KeDelayExecutionThread) {
     WK_TRACE(KeDelayExecutionThread);
     // (mode, alertable, LARGE_INTEGER* intervalle) ; négatif = relatif en 100 ns
     const int64_t t = ctx.r5.u32 ? int64_t(Ld64(ctx.r5.u32)) : 0;
-    if (t < 0) wk::platform::SleepUntil(std::chrono::steady_clock::now() + std::chrono::nanoseconds(-t * 100));   // Windows : haute résolution
+    if (t < 0) wk::platform::SleepUntil(std::chrono::steady_clock::now() + std::chrono::nanoseconds(DureeNs(t)));   // Windows : haute résolution
     else std::this_thread::yield();
     Ret(ctx, STATUS_SUCCESS);
 }

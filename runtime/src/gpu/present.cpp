@@ -40,7 +40,9 @@ struct State {
     std::vector<VkSemaphore> done;               // une par image de la chaîne (présentation)
     VkSemaphore acquired = VK_NULL_HANDLE;
     VkFence fence = VK_NULL_HANDLE;
-    bool inFlight = false, stale = true;
+    bool inFlight = false;
+    std::atomic<bool> stale{true};               // chaîne à recréer (PresentResize : fil des événements)
+    std::atomic<bool> sousOptimaleVue{false};    // déjà recréée pour VK_SUBOPTIMAL_KHR à cette taille : ne plus insister
     VkCommandBuffer cmd = VK_NULL_HANDLE;
     vk::Image source;
     // Post-traitement (options [post]) : netteté et couleurs, calcul GPU, image affichée seulement
@@ -339,9 +341,13 @@ bool EnsureFsr(uint32_t outW, uint32_t outH) {
     return true;
 }
 
+// VK_SUBOPTIMAL_KHR : une seule recréation par taille de fenêtre. Certains pilotes le répètent à chaque image ; la chaîne
+// était alors refaite sans fin (saccades).
+void SousOptimale() { if (!g->sousOptimaleVue.exchange(true)) g->stale = true; }
+
 void WaitFrame() {
     if (!g->inFlight) return;
-    vkWaitForFences(g->ctx->device, 1, &g->fence, VK_TRUE, UINT64_MAX);
+    GpuVerifier(vkWaitForFences(g->ctx->device, 1, &g->fence, VK_TRUE, UINT64_MAX));
     g->inFlight = false;
 }
 
@@ -356,8 +362,6 @@ void DestroySwapchain() {
 bool CreateSwapchain(uint32_t w, uint32_t h) {
     VkDevice dev = g->ctx->device;
     VkPhysicalDevice phys = g->ctx->physical;
-    { std::lock_guard<std::mutex> l(g->ctx->queueLock); vkDeviceWaitIdle(dev); }   // l'ancienne chaîne n'est plus utilisée (présentations comprises)
-    DestroySwapchain();
     VkSurfaceCapabilitiesKHR caps;
     if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(phys, g->surface, &caps) != VK_SUCCESS) return false;
     VkExtent2D extent = caps.currentExtent;
@@ -365,7 +369,10 @@ bool CreateSwapchain(uint32_t w, uint32_t h) {
         extent.width = std::clamp(w, caps.minImageExtent.width, caps.maxImageExtent.width);
         extent.height = std::clamp(h, caps.minImageExtent.height, caps.maxImageExtent.height);
     }
-    if (extent.width == 0 || extent.height == 0) return false;   // fenêtre réduite
+    if (extent.width == 0 || extent.height == 0) return false;   // fenêtre réduite : rien à attendre ni à refaire
+    g->stale = false;   // avant : un redimensionnement pendant la création en redemandera une
+    { std::lock_guard<std::mutex> l(g->ctx->queueLock); GpuVerifier(vkDeviceWaitIdle(dev)); }   // l'ancienne chaîne n'est plus utilisée (présentations comprises)
+    DestroySwapchain();
     if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT)) {
         fprintf(stderr, "[fenetre] surface sans copie de transfert : présentation impossible\n");
         return false;
@@ -429,7 +436,6 @@ bool CreateSwapchain(uint32_t w, uint32_t h) {
     g->format = chosen.format;
     g->extent = extent;
     fprintf(stderr, "[fenetre] chaîne d'échange %ux%u, %u images, mode de présentation %d\n", extent.width, extent.height, n, int(mode));
-    g->stale = false;
     return true;
 }
 
@@ -480,7 +486,7 @@ bool PresentInit(vk::Context* ctx, VkSurfaceKHR surface, std::string* error) {
     return true;
 }
 
-void PresentResize() { if (g) g->stale = true; }
+void PresentResize() { if (g) g->stale = true, g->sousOptimaleVue = false; }
 
 void AnnoncerCapture() { g_annonceFin = MaintenantNs() + 2000000000LL; }
 
@@ -499,9 +505,10 @@ void PresentFrameImage(VkImage native, uint32_t w, uint32_t h, uint32_t drawable
     VkDevice dev = g->ctx->device;
     uint32_t index = 0;
     VkResult r = vkAcquireNextImageKHR(dev, g->swapchain, UINT64_MAX, g->acquired, VK_NULL_HANDLE, &index);
+    GpuVerifier(r);
     if (r == VK_ERROR_OUT_OF_DATE_KHR) { g->stale = true; return; }
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) { fprintf(stderr, "[fenetre] acquisition : erreur %d\n", int(r)); g->stale = true; return; }
-    if (r == VK_SUBOPTIMAL_KHR) g->stale = true;   // présentée quand même, recréée ensuite
+    if (r == VK_SUBOPTIMAL_KHR) SousOptimale();   // présentée quand même, recréée ensuite
 
     VkCommandBuffer cmd = g->cmd;
     vkResetCommandBuffer(cmd, 0);
@@ -623,7 +630,7 @@ void PresentFrameImage(VkImage native, uint32_t w, uint32_t h, uint32_t drawable
     si.pSignalSemaphores = &g->done[index];
     vkResetFences(dev, 1, &g->fence);
     std::unique_lock<std::mutex> fileLock(g->ctx->queueLock);
-    if (vkQueueSubmit(g->ctx->queue, 1, &si, g->fence) != VK_SUCCESS) { fprintf(stderr, "[fenetre] soumission échouée\n"); return; }
+    if (GpuVerifier(vkQueueSubmit(g->ctx->queue, 1, &si, g->fence)) != VK_SUCCESS) { fprintf(stderr, "[fenetre] soumission échouée\n"); return; }
     g->inFlight = true;
     VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
     pi.waitSemaphoreCount = 1;
@@ -632,7 +639,9 @@ void PresentFrameImage(VkImage native, uint32_t w, uint32_t h, uint32_t drawable
     pi.pSwapchains = &g->swapchain;
     pi.pImageIndices = &index;
     r = vkQueuePresentKHR(g->ctx->queue, &pi);
-    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) g->stale = true;
+    GpuVerifier(r);
+    if (r == VK_ERROR_OUT_OF_DATE_KHR) g->stale = true;
+    else if (r == VK_SUBOPTIMAL_KHR) SousOptimale();
     else if (r != VK_SUCCESS) fprintf(stderr, "[fenetre] présentation : erreur %d\n", int(r));
 }
 

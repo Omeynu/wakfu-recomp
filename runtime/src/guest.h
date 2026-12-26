@@ -35,9 +35,13 @@ inline void CopierMots(void* dst, uint32_t a, uint32_t n) {
 std::string ReadAnsi(uint32_t a, size_t max = 4096);
 std::string ReadWide(uint32_t a, size_t max = 4096);
 
-// Tas invités à pointeur croissant (pas de libération au jalon 1) ; 0 si épuisé.
+// Tas invités : mémoire à zéro, 0 si épuisé. Free : rend le bloc entier commençant à `a` (taille rendue, 0 si inconnu).
 enum class Heap { Kernel, Virtual, Physical, Stack };
 uint32_t Alloc(Heap h, uint32_t size, uint32_t align = 16);
+uint32_t Free(Heap h, uint32_t a);
+uint32_t TailleBloc(Heap h, uint32_t a);   // 0 : pas le début d'un bloc pris
+// Appelée quand un tas est épuisé, avant un second essai (kernel/core.cpp : blocs en attente rendus)
+extern void (*g_recuperer)();
 
 // Statuts NT courants
 constexpr uint32_t STATUS_SUCCESS = 0;

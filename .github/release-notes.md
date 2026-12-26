@@ -1,18 +1,18 @@
-## What's new in v1.0.0
+## What's new in v1.0.1
 
-- **More than 60 fps, at normal speed.** 75 to 360 fps, your screen's own rate, or no limit. Camera, characters and their animations
-  are smoother, and **the game no longer runs faster above 60 fps**.
-- **Clean text.** A recompilation bug left holes in the game's letters. It is fixed, and above 720p the text is redrawn at full
-  resolution.
-- **1080p and 2880p rendering**, besides 720p, 1440p and 2160p.
-- **New launcher**, in the style of the game, usable with a controller and translated into the game's six languages. Only the
-  settings that matter are left; the others are still in `config.toml`.
-- **RecompLauncher:** the game now reports its achievements and what you are playing. This part is new and was only tested with a
-  simulated launcher: please report any problem.
-- **In game:** F3 shows performance, Alt+Enter switches to full screen, and messages use the game's own font.
-- Sharpening no longer damages white text. FXAA, the Xbox colour curve, the frame rate cap and the frame rate in the title bar are gone.
+A correction release, after a full review of the code.
 
-The game's code has changed: the first start after this update recompiles the game.
+- **Long sessions no longer run out of memory.** Memory that the game gave back was never reused, on the PC or on the graphics card:
+  after enough areas or reloads, the game stopped.
+- **RecompLauncher on Windows:** Easy Setup no longer comes back after the game was set up.
+- **RecompLauncher:** Play now opens the game's own launcher first. One setting starts the game right away instead.
+- **The launcher always comes back** when the game fails to start. It could stay hidden.
+- **Sleep:** the game no longer speeds up when the PC wakes up.
+- **Sharp picture when Windows scaling is above 100 %**, and the mouse pointer is hidden over the game.
+- **Clear message** when the graphics driver stops responding, instead of a frozen picture.
+- Windows user names in any alphabet are supported, and player names follow the game's language.
+
+The first start after this update recompiles the game.
 
 **No game files are included.** You need your own copy of Islands of Wakfu (XBLA, title `584109AA`) and its title update 2.
 

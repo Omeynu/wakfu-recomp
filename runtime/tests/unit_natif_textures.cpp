@@ -15,7 +15,7 @@
 
 namespace wk { uint8_t* g_base = nullptr; }
 // Fil natif, non utilisés ici (Disposer / Convertir n'en ont pas besoin)
-namespace wk::natif { vk::Context* Contexte() { return nullptr; } VkCommandBuffer CmdEnvoi() { return VK_NULL_HANDLE; } }
+namespace wk::natif { vk::Context* Contexte() { return nullptr; } void SurfaceDetruite(uint32_t) {} VkCommandBuffer CmdEnvoi() { return VK_NULL_HANDLE; } }
 using namespace wk::natif;
 
 namespace {

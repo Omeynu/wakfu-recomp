@@ -44,10 +44,15 @@ endif()
 # Windows : icône de wakfu.exe (explorateur, barre des tâches : SDL prend la première icône de l'exécutable).
 # Faite chez le joueur depuis TitleIcon.png de son jeu (installateur) : rien du jeu n'est distribué.
 set(GAME_ICON "" CACHE FILEPATH "Icône .ico de wakfu.exe (Windows)")
-if(WIN32 AND GAME_ICON)
+# Manifeste : chemins en UTF-8 (nom d'utilisateur Windows dans un autre alphabet), chemins longs, écrans à 125 % et plus.
+if(WIN32)
     enable_language(RC)
-    file(TO_CMAKE_PATH "${GAME_ICON}" ICONE)
-    file(WRITE ${CMAKE_BINARY_DIR}/wakfu.rc "1 ICON \"${ICONE}\"\n")
+    set(RC_WAKFU "1 24 \"${CMAKE_CURRENT_SOURCE_DIR}/src/wakfu.manifest\"\n")
+    if(GAME_ICON)
+        file(TO_CMAKE_PATH "${GAME_ICON}" ICONE)
+        string(APPEND RC_WAKFU "1 ICON \"${ICONE}\"\n")
+    endif()
+    file(WRITE ${CMAKE_BINARY_DIR}/wakfu.rc "${RC_WAKFU}")
     target_sources(wakfu PRIVATE ${CMAKE_BINARY_DIR}/wakfu.rc)
 endif()
 if(WIN32)
@@ -204,6 +209,14 @@ target_include_directories(wakfu_unit_strings PRIVATE src "${PPC_DIR}" "${SIMDE_
 target_compile_options(wakfu_unit_strings PRIVATE -O1 -g -march=sandybridge)
 if(WIN32)
     target_link_options(wakfu_unit_strings PRIVATE -static -fuse-ld=lld)
+endif()
+
+# Test des tas invités (blocs rendus et réutilisés)
+add_executable(wakfu_unit_memoire tests/unit_memoire.cpp src/guest.cpp src/platform.cpp)
+target_include_directories(wakfu_unit_memoire PRIVATE src "${PPC_DIR}" "${SIMDE_DIR}")
+target_compile_options(wakfu_unit_memoire PRIVATE -O1 -g -march=sandybridge)
+if(WIN32)
+    target_link_options(wakfu_unit_memoire PRIVATE -static -fuse-ld=lld)
 endif()
 
 # Test des réglages de profil sur disque : wakfu_unit_profile <dossier temporaire>

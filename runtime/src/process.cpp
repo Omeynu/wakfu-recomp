@@ -51,6 +51,7 @@ GuestThread* CreateGuestThread(uint32_t stackSize) {
     t->stackBase = Alloc(Heap::Stack, stackSize, 0x10000);
     t->pcr = Alloc(Heap::Kernel, 0x1000, 0x1000);
     t->kthread = Alloc(Heap::Kernel, 0x400, 0x10);
+    if (!t->stackBase || !t->pcr || !t->kthread) { delete t; return nullptr; }
     t->threadId = g_nextThreadId++;
     const uint32_t top = t->stackBase + stackSize;
     // PCR (champs lus par le jeu : +0x100 thread courant, +0x10C CPU, +0x150 DPC actif)

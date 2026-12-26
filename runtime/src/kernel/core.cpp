@@ -4,12 +4,16 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <map>
 #include <mutex>
 #include "../config.h"
 #include "../processus.h"
 #include "stub.h"
 #include "time_fields.h"
+#ifdef WAKFU_HAS_SHADERGEN
+#include "../natif/device.h"
+#endif
 
 using namespace wk;
 
@@ -90,7 +94,39 @@ WK_IMPORT(XexGetModuleSection) {
 namespace {
 std::mutex g_vmMutex;
 std::map<uint32_t, uint32_t> g_reservations;
+
+// Blocs rendus par le jeu : gardés 8 images de plus, car le fil du rendu natif et les images intermédiaires lisent encore
+// leur contenu après le jeu ; repris tout de suite si un tas est épuisé.
+constexpr uint32_t kImagesGardees = 8;
+struct Rendu { Heap tas; uint32_t a, image; };
+std::mutex g_rendusMutex;
+std::deque<Rendu> g_rendus;
+uint32_t g_imageMemoire = 0;
+void Recycler(bool tout) {
+    std::lock_guard<std::mutex> l(g_rendusMutex);
+    while (!g_rendus.empty() && (tout || g_imageMemoire - g_rendus.front().image >= kImagesGardees)) {
+        const Rendu r = g_rendus.front();
+        g_rendus.pop_front();
+#ifdef WAKFU_HAS_SHADERGEN
+        natif::MemoireRendue(r.a, TailleBloc(r.tas, r.a));   // avant : plus aucune image native ne correspond à ces adresses
+#endif
+        Free(r.tas, r.a);
+    }
 }
+bool Rendre(Heap tas, uint32_t a) {
+    std::lock_guard<std::mutex> l(g_rendusMutex);
+    if (!a || !TailleBloc(tas, a)) return false;
+    for (const Rendu& r : g_rendus) if (r.a == a) return false;   // rendu deux fois
+    g_rendus.push_back({tas, a, g_imageMemoire});
+    return true;
+}
+}
+namespace wk {
+void MemoireImage() {   // VdSwap
+    { std::lock_guard<std::mutex> l(g_rendusMutex); g_imageMemoire++; }
+    Recycler(false);
+}
+}  // namespace wk
 WK_IMPORT(NtAllocateVirtualMemory) {
     WK_TRACE(NtAllocateVirtualMemory);
     // Signature Xbox (sans ZeroBits) : (PVOID* base, SIZE_T* taille, type, protection)
@@ -118,7 +154,7 @@ WK_IMPORT(NtAllocateVirtualMemory) {
 WK_IMPORT(NtFreeVirtualMemory) {
     WK_TRACE(NtFreeVirtualMemory);
     // (PVOID* base, SIZE_T* taille, type) : MEM_DECOMMIT 0x4000 (pages rendues -> à zéro), MEM_RELEASE 0x8000
-    // (réservation entière). L'espace d'adressage n'est pas réutilisé (tas à pointeur croissant).
+    // (réservation entière, reprise plus tard par Recycler).
     const uint32_t vbase = Ld32(ctx.r3.u32) & ~0xFFFu, type = ctx.r5.u32;
     uint32_t size = (Ld32(ctx.r4.u32) + 0xFFF) & ~0xFFFu;
     std::lock_guard<std::mutex> lock(g_vmMutex);
@@ -129,8 +165,8 @@ WK_IMPORT(NtFreeVirtualMemory) {
     if (vbase >= resEnd) { Ret(ctx, STATUS_INVALID_PARAMETER); return; }
     if ((type & 0x8000) || size == 0) { size = resEnd - vbase; }
     if (vbase + size > resEnd) size = resEnd - vbase;
-    memset(Host(vbase), 0, size);
-    if (type & 0x8000) g_reservations.erase(resBase);
+    if (type & 0x8000) g_reservations.erase(resBase), Rendre(Heap::Virtual, resBase);
+    else memset(Host(vbase), 0, size);
     St32(ctx.r4.u32, size);
     Ret(ctx, STATUS_SUCCESS);
 }
@@ -140,7 +176,11 @@ WK_IMPORT(MmAllocatePhysicalMemoryEx) {
     uint32_t align = ctx.r8.u32 < 0x1000 ? 0x1000 : ctx.r8.u32;
     Ret(ctx, Alloc(Heap::Physical, ctx.r4.u32, align));
 }
-WK_IMPORT(MmFreePhysicalMemory) { WK_TRACE(MmFreePhysicalMemory); }
+WK_IMPORT(MmFreePhysicalMemory) {
+    WK_TRACE(MmFreePhysicalMemory);
+    // (type, adresse)
+    Rendre(Heap::Physical, 0xA0000000u | (ctx.r4.u32 & 0x1FFFFFFFu));
+}
 WK_IMPORT(MmGetPhysicalAddress) { WK_TRACE(MmGetPhysicalAddress); Ret(ctx, ctx.r3.u32 & 0x1FFFFFFF); }
 // (inconnu, adresse physique, taille, protection) -> adresse invitée de la vue physique (0xA0000000 + adresse)
 WK_IMPORT(MmMapIoSpace) {
@@ -156,7 +196,7 @@ WK_IMPORT(XamAlloc) {
     St32(ctx.r5.u32, a);
     Ret(ctx, a ? 0 : 0x8007000E);
 }
-WK_IMPORT(XamFree) { WK_TRACE(XamFree); Ret(ctx, 0); }
+WK_IMPORT(XamFree) { WK_TRACE(XamFree); Rendre(Heap::Virtual, ctx.r3.u32); Ret(ctx, 0); }
 
 // ---------- TLS ----------
 namespace { std::mutex g_tlsMutex; uint64_t g_tlsUsed = 0; }

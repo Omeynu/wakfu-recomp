@@ -108,6 +108,7 @@ int main(int argc, char** argv) {
     auto xex = ReadFile(argv[2]);
     if (xex.size() < 0x18 || memcmp(xex.data(), "XEX2", 4) != 0) wk::Quit(wk::kExitGameFiles, "default.xex absent ou invalide (recompiler le jeu)");
     uint32_t headerSize = __builtin_bswap32(*reinterpret_cast<uint32_t*>(xex.data() + 8));
+    if (headerSize < 0x18 || headerSize > xex.size()) wk::Quit(wk::kExitGameFiles, "default.xex tronqué (recompiler le jeu)");
     wk::g_module.xexHeaderSize = headerSize;
     wk::g_module.xexHeader = wk::Alloc(wk::Heap::Kernel, headerSize, 0x1000);
     memcpy(wk::Host(wk::g_module.xexHeader), xex.data(), headerSize);
@@ -128,5 +129,5 @@ int main(int argc, char** argv) {
     wk::StartWatchdog();
     _xstart(ctx, wk::g_base);
     fprintf(stderr, "[fin] _xstart a retourné r3=%08X\n", ctx.r3.u32);
-    return 0;
+    wk::Quit(wk::kExitOk, "le jeu s'est terminé");   // sans destructeurs statiques : les autres fils tournent encore
 }

@@ -67,7 +67,7 @@ WK_IMPORT(XNotifyGetNext) { WK_TRACE(XNotifyGetNext); Ret(ctx, 0); }       // au
 WK_IMPORT(XNotifyPositionUI) { WK_TRACE(XNotifyPositionUI); }
 
 // ---------- Utilisateurs ----------
-// Joueur 2 (utilisateur 1) connecté, profil local « Joueur 2 », tant que ses commandes sont branchées (coopératif)
+// Joueur 2 (utilisateur 1) connecté, profil local à part, tant que ses commandes sont branchées (coopératif)
 namespace { bool Connected(uint32_t user); }
 WK_IMPORT(XamUserGetSigninState) { WK_TRACE(XamUserGetSigninState); Ret(ctx, Connected(ctx.r3.u32) ? 1 : 0); }  // 1 = local
 WK_IMPORT(XamUserGetXUID) {
@@ -85,7 +85,8 @@ WK_IMPORT(XamUserGetSigninInfo) {
     if (!Connected(ctx.r3.u32)) { Ret(ctx, ERROR_NO_SUCH_USER); return; }
     St64(out, kXuid + ctx.r3.u32);
     St32(out + 0x0C, 1);
-    memcpy(Host(out + 0x18), ctx.r3.u32 ? "Joueur 2" : "Joueur", ctx.r3.u32 ? 8 : 6);
+    const std::string nom = std::string(config::TexteJeu(config::Message::Joueur)) + (ctx.r3.u32 ? " 2" : "");
+    memcpy(Host(out + 0x18), nom.data(), std::min<size_t>(nom.size(), 15));   // nom[16], déjà à zéro
     Ret(ctx, ERROR_SUCCESS);
 }
 
@@ -282,6 +283,7 @@ void StartAudioThread() {
             next += std::chrono::microseconds(5333);
             std::this_thread::sleep_until(next);
             const auto reveil = clock::now();
+            if (reveil - next > std::chrono::milliseconds(250)) next = reveil;   // sortie de veille : temps perdu non rattrapé
             retardMax = std::max(retardMax, std::chrono::duration<double, std::milli>(reveil - next).count());
             uint32_t n = 1;
             if (output) {
@@ -585,7 +587,7 @@ WK_IMPORT(XamContentGetDeviceData) {
     for (uint32_t i = 0; i < 80; i += 4) St32(d + i, 0);
     St32(d, 1); St32(d + 4, 1);
     St64(d + 8, 20ull << 30); St64(d + 16, 10ull << 30);
-    const char* n = "Disque dur";
+    const char* n = config::TexteJeu(config::Message::DisqueDur);
     for (int i = 0; n[i]; i++) St16(d + 24 + 2 * i, uint16_t((unsigned char)n[i]));
     Ret(ctx, 0);
 }

@@ -4,7 +4,6 @@
 #include <thread>
 #include "window.h"
 #include "../quit.h"
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -83,6 +82,15 @@ int NbEcrans() {
     return nb;
 }
 
+// Mise à l'échelle de l'écran (125 %, 150 %...) : largeur et hauteur des options sont des points. Windows : fenêtre créée en
+// pixels, donc agrandie d'autant ; ainsi l'image du jeu est nette (agrandie par le système, elle était floue).
+float EchelleEcran([[maybe_unused]] SDL_DisplayID id) {
+#ifdef _WIN32
+    if (const float e = SDL_GetDisplayContentScale(id); e > 0) return e;
+#endif
+    return 1;
+}
+
 // Options ecran, position_x, position_y, largeur, hauteur : mémorisées à la fermeture (mode fenêtré, fenêtre ni
 // agrandie ni réduite), position relative à l'écran.
 void MemoriserFenetre() {
@@ -97,6 +105,8 @@ void MemoriserFenetre() {
     int x = 0, y = 0, w = 0, h = 0;
     SDL_GetWindowPosition(g_window, &x, &y);
     SDL_GetWindowSize(g_window, &w, &h);
+    const float e = EchelleEcran(id);
+    w = int(std::lround(w / e)), h = int(std::lround(h / e));
     // Wayland : position de la fenêtre inconnue (toujours 0,0) : celle du fichier est gardée
     if (strcmp(SDL_GetCurrentVideoDriver(), "wayland") == 0) config::SaveWindow(g_dataDir, d, std::nullopt, std::nullopt, w, h);
     else config::SaveWindow(g_dataDir, d, x - b.x, y - b.y, w, h);
@@ -177,8 +187,6 @@ void Open() {
     if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) g_sdl = true, JournalAttribution();
     else fprintf(stderr, "[manette] SDL : %s (pas de manette)\n", SDL_GetError());
 #ifdef WAKFU_HAS_SHADERGEN
-    // Windows : fenêtre non déclarée « DPI » comme sous SDL2 (taille en points, mise à l'échelle par le système)
-    SDL_SetHint("SDL_WINDOWS_DPI_AWARENESS", "unaware");
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
         fprintf(stderr, "[fenetre] SDL : %s (pas de fenêtre)\n", SDL_GetError());
         return;
@@ -202,8 +210,8 @@ void Open() {
     SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, "Islands of Wakfu");
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, x);
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, y);
-    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, config::g.width);
-    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, config::g.height);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, std::lround(config::g.width * EchelleEcran(ecranId)));
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, std::lround(config::g.height * EchelleEcran(ecranId)));
     // Cachée jusqu'au choix du mode plein écran : affichée une seule fois, dans son état final
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE |
                           SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN | (pleinEcran ? SDL_WINDOW_FULLSCREEN : 0));
@@ -217,6 +225,7 @@ void Open() {
          !SDL_SetWindowFullscreenMode(g_window, &mode)))
         fprintf(stderr, "[fenetre] mode %dx%d : %s (plein écran du bureau)\n", config::g.width, config::g.height, SDL_GetError());
     SDL_ShowWindow(g_window);
+    SDL_HideCursor();   // le jeu n'a pas de souris (le curseur revient hors de l'image : barre de titre, autres fenêtres)
     if (config::g.cadence == config::kCadenceEcran) {   // après l'ouverture : écran et mode réels de la fenêtre
         const SDL_DisplayMode* m = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(g_window));
         config::g.cadence = m && m->refresh_rate > 60.5f ? std::min(int(std::lround(m->refresh_rate)), 960) : 60;

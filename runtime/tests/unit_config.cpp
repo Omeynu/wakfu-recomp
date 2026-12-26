@@ -247,6 +247,9 @@ int main() {
     // Notifications de succès : booléen, défaut true
     err.clear();
     Expect("notifications_succes défaut", d.notificationsSucces);
+    Expect("passer_par_lanceur défaut", d.passerParLanceur);
+    t = d, t.passerParLanceur = false;
+    Expect("passer_par_lanceur aller-retour", !Parse(Serialize(t), &err).passerParLanceur && err.empty());
     Expect("notifications_succes lu", !Parse("[confort]\nnotifications_succes = false\n", &err).notificationsSucces && err.empty());
     Expect("notifications_succes invalide", Parse("[confort]\nnotifications_succes = 0\n", &err).notificationsSucces && err.size() == 1 &&
                                            err[0] == "[confort] notifications_succes : valeur invalide, défaut gardé");

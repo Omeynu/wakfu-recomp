@@ -117,6 +117,7 @@ Config Parse(const std::string& text, std::vector<std::string>* errors) {
     Get<bool>(t, "confort", "afficher_perfs", &c.afficherPerfs, errors);
     Get<std::string>(t, "confort", "touche_perfs", &c.perfKey, errors, [](const std::string& v) { return !v.empty(); });
     Get<bool>(t, "confort", "notifications_succes", &c.notificationsSucces, errors);
+    Get<bool>(t, "confort", "passer_par_lanceur", &c.passerParLanceur, errors);
     Get<std::string>(t, "jeu", "langue", &c.langue, errors,
                      [](const std::string& v) { return v == "auto" || LangueXbox(v, "") != 0; });
     if (const toml::table* k = t["touches"].as_table())
@@ -190,7 +191,8 @@ std::string Serialize(const Config& c) {
          "touche_capture = " << q(c.captureKey) << "   # capture d'écran (PNG dans captures/) ; nom de touche SDL\n"
          "afficher_perfs = " << b(c.afficherPerfs) << "   # img/s, ms GPU et CPU par image en haut à droite (hors captures)\n"
          "touche_perfs = " << q(c.perfKey) << "   # affiche ou masque ce cadre en jeu ; nom de touche SDL\n"
-         "notifications_succes = " << b(c.notificationsSucces) << "   # « Succès débloqué : <nom> » affiché 4 s (hors captures)\n\n"
+         "notifications_succes = " << b(c.notificationsSucces) << "   # « Succès débloqué : <nom> » affiché 4 s (hors captures)\n"
+         "passer_par_lanceur = " << b(c.passerParLanceur) << "   # Jouer dans RecompLauncher ouvre d'abord la fenêtre du lanceur ; false : le jeu tout de suite\n\n"
          "[jeu]\n"
          "langue = " << q(c.langue) << "   # auto (langue du système) | fr | en | de | es | it | ja\n\n"
          "[touches]\n"
@@ -282,7 +284,15 @@ const char* TexteJeu(Message m) {
     static const char* const kTextes[][6] = {   // en, ja, de, fr, es, it (numéros XLanguage - 1)
         {"Screenshot saved", "スクリーンショットを保存しました", "Bildschirmfoto gespeichert", "Capture effectuée", "Captura guardada", "Screenshot salvato"},
         {"Achievement unlocked", "実績のロックを解除しました", "Erfolg freigeschaltet", "Succès débloqué", "Logro desbloqueado", "Obiettivo sbloccato"},
-        {"fps", "fps", "fps", "img/s", "fps", "fps"}};
+        {"fps", "fps", "fps", "img/s", "fps", "fps"},
+        {"Player", "Player", "Spieler", "Joueur", "Jugador", "Giocatore"},
+        {"Hard Drive", "Hard Drive", "Festplatte", "Disque dur", "Disco duro", "Disco rigido"},
+        {"The graphics card cannot display the game. Update its driver (Vulkan 1.3).",
+         "グラフィックカードでゲームを表示できません。ドライバーを更新してください（Vulkan 1.3）。",
+         "Die Grafikkarte kann das Spiel nicht anzeigen. Aktualisieren Sie den Treiber (Vulkan 1.3).",
+         "La carte graphique ne peut pas afficher le jeu. Mettez à jour son pilote (Vulkan 1.3).",
+         "La tarjeta gráfica no puede mostrar el juego. Actualiza su controlador (Vulkan 1.3).",
+         "La scheda grafica non può mostrare il gioco. Aggiorna il driver (Vulkan 1.3)."}};
     return kTextes[int(m)][LangueXbox(g.langue, LangueSysteme()) - 1];
 }
 std::string LangueSysteme() {

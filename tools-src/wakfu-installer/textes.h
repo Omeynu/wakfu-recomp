@@ -33,7 +33,7 @@ enum Texte {
     T_CmdSdG, T_CmdSdD,
     // Jouer
     T_Jouer, T_Recompiler, T_SousTitreJeu, T_Donnees, T_NouvelleVersion, T_ConfirmRecompTitre,
-    T_ConfirmRecomp, T_Annuler, T_SortieCode, T_Sortie3, T_Sortie4, T_Sortie5, T_Sortie6, T_VoirJournalJeu, T_Fermer,
+    T_ConfirmRecomp, T_Annuler, T_SortieCode, T_Sortie3, T_Sortie4, T_Sortie5, T_Sortie6, T_Sortie7, T_VoirJournalJeu, T_Fermer,
     // Erreurs et fermeture
     T_ErreurTitre, T_ErreurDemarrage, T_QuitterTitre, T_Quitter, T_QuitterOui, T_ErrEcritureConfig,
     // Linux, étapes, ménage, raccourcis, désinstallation, anciennes installations, dépendances
@@ -49,7 +49,7 @@ enum Texte {
     // Options O3
     T_Joueur1, T_Joueur2, T_JoueursAide, T_ManetteN,
     // Options O4
-    T_AfficherPerfs, T_AfficherPerfsAide, T_NotifSucces, T_NotifSuccesAide, 
+    T_AfficherPerfs, T_AfficherPerfsAide, T_NotifSucces, T_NotifSuccesAide, T_ParLanceur, T_ParLanceurAide, 
     T_Daltonisme, T_DaltonismeAide, T_Protanopie, T_Deuteranopie, T_Tritanopie,
     // Remappage de la manette
     T_OngletManette, T_ManetteAide, T_AppuyerBouton, T_BoutonDefaut, T_ReinitialiserManette, T_AucunBouton,

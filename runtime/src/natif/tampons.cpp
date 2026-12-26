@@ -14,6 +14,7 @@ struct Entry {
     Owned dev;               // tampons statiques
     uint64_t key = 0;        // version convertie (flux, décalage, pas) ; 0 = rien
     bool dirty = true, dynamic = false;
+    uint32_t adresse = 0;    // données invitées converties
     uint64_t lastUnlock = ~0ull, ringFrame = ~0ull;
     Buffer ring;             // dynamiques : copie de l'image ringFrame
 };
@@ -70,7 +71,7 @@ uint8_t* RingAlloc(VkDeviceSize size, Buffer* out) {
 
 // Conversion `fill` vers l'anneau, puis tampon statique (copie) ou dynamique (anneau tel quel).
 template <class F>
-Buffer Serve(VkCommandBuffer upload, uint32_t res, uint64_t key, VkDeviceSize size, F fill) {
+Buffer Serve(VkCommandBuffer upload, uint32_t res, uint32_t adresse, uint64_t key, VkDeviceSize size, F fill) {
     std::lock_guard lk(g_mu);
     Entry& e = g_entries[res];
     if (e.dynamic) {
@@ -83,6 +84,7 @@ Buffer Serve(VkCommandBuffer upload, uint32_t res, uint64_t key, VkDeviceSize si
     if (!p) return {};
     fill(p);
     e.key = key;
+    e.adresse = adresse;
     e.dirty = false;
     if (e.dynamic) { e.ring = staged; e.ringFrame = g_frame; return staged; }
     if (e.dev.cap < size) {
@@ -165,6 +167,15 @@ void OnDestroy(uint32_t guestRes) {
     g_entries.erase(it);
 }
 
+void OublierPlage(uint32_t a, uint32_t taille) {
+    std::lock_guard lk(g_mu);
+    std::erase_if(g_entries, [&](auto& x) {
+        if (x.first - a >= taille && x.second.adresse - a >= taille) return false;
+        if (x.second.dev.buffer) g_dead.push_back({x.second.dev, g_frame + g_frames});
+        return true;
+    });
+}
+
 Buffer BufferFor(VkCommandBuffer upload, uint32_t guestVb, const VertexLayout& l, uint32_t stream, uint32_t offset, uint32_t stride,
                  const float* pixels) {
     if (!guestVb || !stride || !g_vk) return {};
@@ -173,7 +184,7 @@ Buffer BufferFor(VkCommandBuffer upload, uint32_t guestVb, const VertexLayout& l
     const uint32_t count = (size - offset) / stride, pcStride = PcStride(l, stream, stride);
     uint64_t key = StreamKey(l, stream) ^ (uint64_t(offset) << 32 | stride) * 0x9E3779B97F4A7C15ull;
     if (pixels) key ^= (uint64_t(std::bit_cast<uint32_t>(pixels[0])) << 32 | std::bit_cast<uint32_t>(pixels[1])) * 0xC2B2AE3D27D4EB4Full;
-    return Serve(upload, guestVb, key ? key : 1, VkDeviceSize(count) * pcStride, [&](uint8_t* p) {
+    return Serve(upload, guestVb, addr, key ? key : 1, VkDeviceSize(count) * pcStride, [&](uint8_t* p) {
         ConvertVertices(l, stream, wk::Host(addr + offset), stride, count, p);
         if (pixels) PixelsVersNdc(l, stream, stride, count, pixels[0], pixels[1], p);
     });
@@ -192,7 +203,7 @@ Buffer IndexBufferFor(VkCommandBuffer upload, uint32_t guestIb, VkIndexType* typ
     const uint32_t addr = Invitee(wk::Ld32(guestIb + 24)), size = wk::Ld32(guestIb + 28) & ~(is32 ? 3u : 1u);
     *type = is32 ? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16;
     if (!size) return {};
-    return Serve(upload, guestIb, is32 ? 2 : 1, size, [&](uint8_t* p) { ConvertIndices(wk::Host(addr), size, is32, p); });
+    return Serve(upload, guestIb, addr, is32 ? 2 : 1, size, [&](uint8_t* p) { ConvertIndices(wk::Host(addr), size, is32, p); });
 }
 
 }  // namespace natif

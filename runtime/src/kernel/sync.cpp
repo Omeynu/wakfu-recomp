@@ -12,6 +12,8 @@ namespace wk {
 std::mutex g_kernelLock;
 std::condition_variable g_kernelCv;
 
+void RetenirFichier(void* host);    // kernel/files.cpp : un handle de plus sur ce fichier
+void CloseFileHandle(void* host);   // un de moins ; fermé au dernier
 thread_local uint32_t g_waitLr = 0;   // appelant de l'attente en cours (diagnostic)
 
 namespace {
@@ -73,15 +75,15 @@ uint32_t WaitObjects(const uint32_t* objects, uint32_t count, bool waitAll, uint
     clock::time_point deadline = clock::now();
     if (!infinite) {
         int64_t t = int64_t(Ld64(timeoutPtr));
-        if (t < 0) deadline += std::chrono::nanoseconds(-t * 100);
+        if (t < 0) deadline += std::chrono::nanoseconds(DureeNs(t));
         else if (t > 0) {   // absolu (FILETIME) : approximé par rapport à l'horloge système
             int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
                 std::chrono::system_clock::now().time_since_epoch()).count() / 100 + 116444736000000000ll;
-            if (t > now) deadline += std::chrono::nanoseconds((t - now) * 100);
+            if (t > now) deadline += std::chrono::nanoseconds(DureeNs(now - t));
         }
     }
     std::unique_lock<std::mutex> lock(g_kernelLock);
-    bool reported = false;
+    bool reported = false, expire = false;
     for (;;) {
         if (waitAll) {
             bool all = true;
@@ -101,13 +103,8 @@ uint32_t WaitObjects(const uint32_t* objects, uint32_t count, bool waitAll, uint
                 fprintf(stderr, " LR=%08X\n", g_waitLr);
             }
         }
-        else if (g_kernelCv.wait_until(lock, deadline) == std::cv_status::timeout) {
-            // dernière vérification avant de renoncer
-            if (!waitAll)
-                for (uint32_t i = 0; i < count; i++)
-                    if (Signaled(objects[i])) { Satisfy(objects[i]); return STATUS_SUCCESS + i; }
-            return STATUS_TIMEOUT;
-        }
+        else if (expire) return STATUS_TIMEOUT;
+        else expire = g_kernelCv.wait_until(lock, deadline) == std::cv_status::timeout;   // dernière vérification avant de renoncer
     }
 }
 
@@ -179,7 +176,10 @@ WK_IMPORT(NtDuplicateObject) {
     WK_TRACE(NtDuplicateObject);
     HandleEntry e;
     if (!LookupHandle(ctx.r3.u32, &e)) { Ret(ctx, 0xC0000008); return; }
+    // (handle, handle*, options) ; bit 0 : la source est fermée
+    if (e.kind == HandleKind::File) RetenirFichier(e.host);
     St32(ctx.r4.u32, NewHandle(e.kind, e.object, e.host));
+    if ((ctx.r5.u32 & 1) && CloseHandle(ctx.r3.u32, &e) && e.kind == HandleKind::File) CloseFileHandle(e.host);
     Ret(ctx, STATUS_SUCCESS);
 }
 WK_IMPORT(ObReferenceObjectByHandle) {
