@@ -1,4 +1,4 @@
-// N1 : cache de textures propre au rendu natif (docs/natif-plan.md §3 « Textures »). Clé = (adresse de base, adresse
+// N1 : cache de textures propre au rendu natif. Clé = (adresse de base, adresse
 // des mips, format, dimension, tailles, niveaux, pas, tuilage, mode d'octets) -> VkImage avec sa chaîne de mips
 // (queue empaquetée Xenos comprise, mise en page de xenia texture_util.cc, BSD-3). Invalidation par génération
 // (Lock/Unlock crochetés) ; éviction à DestructResource. Swizzle de la constante par la vue.

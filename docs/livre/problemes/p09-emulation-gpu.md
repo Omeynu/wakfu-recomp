@@ -20,8 +20,3 @@ Architecture : le processeur de commandes émulé attendait la fin du travail du
 ## Solution
 
 Rendu natif (`runtime/src/natif/`).
-
-## Pour aller plus loin
-
-- [natif.md](../../natif.md)
-- [natif-plan.md](../../natif-plan.md)

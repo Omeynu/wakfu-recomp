@@ -1,6 +1,6 @@
 # Compilation croisée Linux -> Windows x64 (Clang + en-têtes/bibliothèques MinGW-w64, lieur lld).
 # Sert à vérifier la portabilité depuis Linux et à produire un .exe testable sous Wine.
-# Build final sur le PC Windows : Clang (clang-cl) + CMake, voir docs/build-windows.md.
+# Build final sur le PC Windows : Clang (clang-cl) + CMake.
 set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_PROCESSOR x86_64)
 set(CMAKE_C_COMPILER clang)

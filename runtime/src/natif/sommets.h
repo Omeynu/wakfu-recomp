@@ -1,5 +1,5 @@
 // Rendu natif (B3) : déclarations de sommets D3D9 Xbox 360 -> entrées de sommets Vulkan, conversion des octets.
-// Module autonome (aucun crochet) ; doc : docs/natif-b3-sommets.md.
+// Module autonome (aucun crochet).
 #pragma once
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan.h>

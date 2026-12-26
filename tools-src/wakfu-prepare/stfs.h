@@ -1,4 +1,4 @@
-// Extracteur STFS (paquets LIVE/PIRS/CON Xbox 360), portage de scripts/stfs_extract.py.
+// Extracteur STFS (paquets LIVE/PIRS/CON Xbox 360).
 // Chaque bloc lu est vérifié contre son SHA-1 de la table de hachage de niveau 0.
 #pragma once
 #include <vector>

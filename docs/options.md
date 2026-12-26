@@ -78,8 +78,7 @@ choix de la copie, confirmation, puis copie de secours de l'état actuel et fich
 (fichiers créés depuis gardés). Test : `test_secours`.
 Les réglages de la fenêtre affichent le dossier des données et un bouton « Ouvrir le dossier ».
 
-Tests : `runtime/tests/options.sh` (création, relecture, GPU par son nom, logos, valeur invalide ; fenêtre 800x600,
-vsync et limite d'images sous Xvfb s'il est installé) et `wakfu_unit_config` (lecture, défauts, valeurs invalides,
+Tests : `wakfu_unit_config` (lecture, défauts, valeurs invalides,
 aller-retour du fichier écrit).
 
 ## Vérifié dans le jeu (lot O3)

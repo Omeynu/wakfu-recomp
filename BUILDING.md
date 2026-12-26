@@ -15,8 +15,6 @@ packaging/recomplauncher/package.sh <build dir>/WakfuRecomp.exe <version> <outpu
 
 The release workflow (`.github/workflows/release.yml`) runs these two commands on every `v*` tag.
 
-Details (French): [`docs/build-windows.md`](docs/build-windows.md).
-
 ## Linux
 
 The Linux launcher is the same program as `WakfuRecomp.exe`. It is built by:
@@ -49,7 +47,6 @@ For reference, the steps it runs on the player's machine:
 
 - `tests/insn/run_tests.py`: differential test of the instructions added to XenonRecomp (needs QEMU and
   `binutils-powerpc64-linux-gnu`).
-- `runtime/tests/`: unit tests (`unit_*.cpp`, built with the runtime) and scripted runs `j1.sh` … `j5-*.sh`
-  (need the prepared game); `batterie.sh` runs them all.
+- `runtime/tests/`: unit tests (`unit_*.cpp`), built with the runtime.
 
 How each step was designed and verified (French): [`docs/methode.md`](docs/methode.md).

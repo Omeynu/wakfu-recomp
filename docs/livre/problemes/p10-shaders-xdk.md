@@ -18,7 +18,3 @@ Shaders d'une bibliothèque non utilisée.
 ## Solution
 
 Rien à faire ; les 95 shaders utiles sont traduits.
-
-## Pour aller plus loin
-
-- [natif-plan.md](../../natif-plan.md)

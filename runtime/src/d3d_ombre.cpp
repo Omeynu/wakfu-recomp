@@ -1,4 +1,4 @@
-// Crochets sur les fonctions D3D du jeu (inventaire docs/natif.md) : rendu natif (natif/device.h) ; WAKFU_OMBRE=1
+// Crochets sur les fonctions D3D du jeu : rendu natif (natif/device.h) ; WAKFU_OMBRE=1
 // compte aussi les appels par image et journalise les appels rares (détail des 3 premières images et des
 // resolves/créations des 600 premières : WAKFU_OMBRE=2). shortcut: compteurs non atomiques (D3D appelé par un seul
 // thread de rendu), sinon std::atomic.

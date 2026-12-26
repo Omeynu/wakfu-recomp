@@ -10,7 +10,7 @@ Chaque problème a sa fiche, avec un journal daté des observations, des mesures
 3. [Feuille de route](03-feuille-de-route.md) — la suite, dans l'ordre prévu
 
 Annexes : [glossaire](glossaire.md) · [méthode de la recompilation](../methode.md) ·
-[analyse du binaire](../analyse.md) · [rendu natif](../natif.md) · [réglages](../options.md) ·
+[réglages](../options.md) ·
 [installer et jouer](../install.md)
 
 ## Contribuer au journal

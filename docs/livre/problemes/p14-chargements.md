@@ -18,7 +18,3 @@ Chargements du jeu lui-même ; part de l'émulation à mesurer.
 ## Solution
 
 Pas encore.
-
-## Pour aller plus loin
-
-- [natif.md](../../natif.md)

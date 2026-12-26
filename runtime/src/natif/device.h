@@ -1,7 +1,7 @@
 // Rendu natif : les fonctions D3D du jeu, crochetées dans d3d_ombre.cpp, sont rendues par Vulkan dans des images
 // natives, sur un fil à part (file de commandes, comme Video:: d'UnleashedRecomp) ; l'image passée à Swap est présentée
 // dans la fenêtre. Le CP (kernel/gpu_cp.cpp) suit le flux PM4 sans rendre (barrières, scratch, interruptions, VdSwap) ;
-// ses barrières passent par Rappel. Capture : WAKFU_CAPTURE (numéros de VdSwap). Détail : docs/natif.md.
+// ses barrières passent par Rappel. Capture : WAKFU_CAPTURE (numéros de VdSwap).
 #pragma once
 #include <cstdint>
 #include <functional>

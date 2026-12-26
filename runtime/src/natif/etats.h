@@ -1,6 +1,6 @@
 // B3 (cœur natif) : traduction des états D3D9 Xbox 360 en états de pipeline Vulkan. Fonctions pures (testées par
-// wakfu_unit_natif_etats). Les valeurs viennent de l'ombre des registres Xenos du device invité (docs/natif-b0-draws.md
-// §2) : la D3D 360 y range les énumérations D3D9 telles quelles (D3DBLEND, D3DCMPFUNC, D3DSTENCILOP, D3DBLENDOP).
+// wakfu_unit_natif_etats). Les valeurs viennent de l'ombre des registres Xenos du device invité :
+// la D3D 360 y range les énumérations D3D9 telles quelles (D3DBLEND, D3DCMPFUNC, D3DSTENCILOP, D3DBLENDOP).
 #pragma once
 #ifndef VK_NO_PROTOTYPES
 #define VK_NO_PROTOTYPES

@@ -18,7 +18,7 @@ Pas d'outil existant pour ce format.
 
 ## Solution
 
-`scripts/stfs_extract.py`, puis `tools-src/wakfu-prepare` (détection par contenu, contrôle SHA-1 de l'image).
+`tools-src/wakfu-prepare` (détection par contenu, contrôle SHA-1 de l'image).
 
 ## Pour aller plus loin
 

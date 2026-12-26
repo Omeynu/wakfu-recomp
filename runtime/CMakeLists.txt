@@ -96,7 +96,7 @@ if(WIN32)
 endif()
 
 # Rendu natif ; glslang compile les shaders GLSL de la présentation (post-traitement, FSR 1). Sous Windows : glslang de MSYS2, ou en compilation croisée
-# glslang construit pour MinGW et désigné par -Dglslang_DIR=<préfixe>/lib/cmake/glslang (docs/build-windows.md).
+# glslang construit pour MinGW et désigné par -Dglslang_DIR=<préfixe>/lib/cmake/glslang.
 find_package(glslang CONFIG)
 if(NOT glslang_FOUND)
     message(STATUS "glslang introuvable : runtime compilé sans rendu (WAKFU_HAS_SHADERGEN absent)")

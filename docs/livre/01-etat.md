@@ -35,11 +35,11 @@ Les commentaires du code y font référence (« jalon 1 », « J4 », « N7 »�
 
 | Jalon | Contenu | État |
 |---|---|---|
-| J1 à J3 | démarrage, noyau émulé, processeur de commandes du GPU | fait (`runtime/tests/j1.sh` à `j3.sh`) |
-| J4 | rendu Vulkan, menus | fait (`j4.sh`) |
-| J5 | son, vidéos, manette, sauvegardes, partie lancée | fait (`j5-partie.sh`, `j5-sauvegarde.sh`) |
+| J1 à J3 | démarrage, noyau émulé, processeur de commandes du GPU | fait |
+| J4 | rendu Vulkan, menus | fait |
+| J5 | son, vidéos, manette, sauvegardes, partie lancée | fait |
 | J6 | installateur Windows, paquet Linux | fait |
-| N0 à N7 | rendu natif par interception de Direct3D, puis retrait de l'émulation du GPU | fait (`natif.md`) |
+| N0 à N7 | rendu natif par interception de Direct3D, puis retrait de l'émulation du GPU | fait |
 | N8 | GPU intégrés (portable), son, vidéos | fait en partie : CPU du portable en cours |
 | N9 | lanceur unique Windows + Linux, désinstallation | fait |
 | N10 | rendu en 1440p (définition interne x1 à x4) | en cours |

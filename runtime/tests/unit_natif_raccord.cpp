@@ -38,7 +38,7 @@ static bool Charger(const std::string& f, uint32_t at) {
 }
 
 int main(int argc, char** argv) {
-    if (argc != 3) {   // données du jeu (conteneurs de shaders, SPIR-V) : fournies par la batterie, absentes en lancement seul
+    if (argc != 3) {   // données du jeu (conteneurs de shaders, SPIR-V) : absentes en lancement seul
         printf("unit_natif_raccord : IGNORÉ (usage : %s <conteneurs> <dossier SPIR-V>)\n", argv[0]);
         return 0;
     }

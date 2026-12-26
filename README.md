@@ -7,6 +7,10 @@
 <p align="center">A native PC port of <i>Islands of Wakfu</i>, the 2011 Xbox 360 game, made by static recompilation.</p>
 
 <p align="center">
+  <a href="https://ko-fi.com/omeynu"><img alt="Support me on Ko-fi" src="https://ko-fi.com/img/githubbutton_sm.svg" /></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/Omeynu/wakfu-recomp/releases/latest"><b>Download</b></a>
   <span> · </span>
   <a href="docs/install.md">Install guide</a>
@@ -14,8 +18,6 @@
   <a href="docs/faq.md">FAQ</a>
   <span> · </span>
   <a href="docs/livre/README.md">Project book</a>
-  <span> · </span>
-  <a href="https://ko-fi.com/omeynu">Support</a>
 </p>
 
 <p align="center">

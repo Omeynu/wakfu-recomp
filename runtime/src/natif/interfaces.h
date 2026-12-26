@@ -1,5 +1,5 @@
 // B3 : interfaces entre le cœur natif (device.cpp) et le raccord (natif/raccord.cpp) : shaders précompilés
-// (XenosRecomp -> SPIR-V, docs/natif-b3-shaders.md), sommets et tampons (natif/sommets, natif/tampons), textures
+// (XenosRecomp -> SPIR-V), sommets et tampons (natif/sommets, natif/tampons), textures
 // (natif/textures). Faux : le draw est ignoré et compté par cause (ligne [natif N]).
 // Appelées sur le fil du rendu natif, sauf ShaderVu et ShaderCree (fil du jeu, crochets D3D).
 #pragma once

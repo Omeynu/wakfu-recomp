@@ -1,4 +1,4 @@
-// Rendu natif (B3) : tampons de sommets / d'indices invités -> tampons Vulkan (cf. docs/natif-b3-sommets.md).
+// Rendu natif (B3) : tampons de sommets / d'indices invités -> tampons Vulkan.
 // Statiques : DEVICE_LOCAL, recopiés via l'anneau d'envoi. Dynamiques (Unlock à moins de 4 images d'intervalle) :
 // servis directement depuis l'anneau de l'image.
 #pragma once

@@ -20,7 +20,3 @@ Mixage audio faux, invisible sur la machine de développement (sans carte son).
 ## Solution
 
 Mixage dans `kernel/xam.cpp` ; bilan `[son]` dans le journal toutes les 10 s.
-
-## Pour aller plus loin
-
-- [natif.md](../../natif.md)

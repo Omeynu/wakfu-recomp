@@ -1,6 +1,6 @@
 // B3 : raccord du cœur natif (device.cpp) aux modules : shaders précompilés XenosRecomp -> SPIR-V (dossier
 // WAKFU_NATIF_SPIRV, fichiers <empreinte XXH3 du conteneur>.spv, cf. packaging/shaders/precompile-shaders.sh),
-// interface de docs/natif-b3-shaders.md §3 (constantes par adresse de tampon en push constants, tableaux de textures et
+// interface des shaders (constantes par adresse de tampon en push constants, tableaux de textures et
 // d'échantillonneurs, test alpha par constante de spécialisation) ; sommets et indices par natif/sommets et
 // natif/tampons ; textures : résultats des resolves natifs (VueResolue), sinon cache natif (natif/textures, N1), sinon texture vide. Fil natif, sauf ShaderCree.
 #define XXH_INLINE_ALL
@@ -254,7 +254,7 @@ int Lier(VkCommandBuffer cmd, VkPipelineLayout disposition, const Instantane& d)
         e.adrPs = Ecrire(d.constantes[1]->data(), 4096);
         e.serieConstantes[1] = d.serieConstantes[1];
     }
-    // Constantes partagées (docs/natif-b3-shaders.md §3) : échantillonneur s -> texture s, échantillonneur s
+    // Constantes partagées : échantillonneur s -> texture s, échantillonneur s
     uint8_t partage[288] = {};
     uint32_t* u = reinterpret_cast<uint32_t*>(partage);
     for (uint32_t s = 0; s < kEchantillonneurs; s++) u[s] = u[48 + s] = s;
@@ -344,7 +344,7 @@ int Lier(VkCommandBuffer cmd, VkPipelineLayout disposition, const Instantane& d)
     return secours ? 1 : 0;
 }
 
-// Entrées fixes des VS précompilés (table d'Unleashed, docs/natif-b3-shaders.md §3) ; -1 : non lue
+// Entrées fixes des VS précompilés (table d'Unleashed) ; -1 : non lue
 int Emplacement(uint32_t usage, uint32_t index) {
     switch (usage) {
         case ::natif::kPosition: return index == 0 ? 0 : -1;
@@ -562,7 +562,7 @@ bool ObtenirShaders(const Instantane& d, ShadersNatifs* out) {
     out->vs = Module(hv);
     out->ps = Module(hp);
     if (!out->vs || !out->ps) { out->echec = 2; return false; }
-    // bit 1 : test alpha (RB_COLORCONTROL bit 3) ; fonction toujours « ≥ » (cf. docs/natif-b3-shaders.md)
+    // bit 1 : test alpha (RB_COLORCONTROL bit 3) ; fonction toujours « ≥ »
     static const uint32_t kValeurs[2] = {0, 2};
     static const VkSpecializationMapEntry kEntree{0, 0, 4};
     static const VkSpecializationInfo kSpec[2] = {{1, &kEntree, 4, &kValeurs[0]}, {1, &kEntree, 4, &kValeurs[1]}};

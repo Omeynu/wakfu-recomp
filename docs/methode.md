@@ -3,7 +3,7 @@
 Chaque étape se relance avec les scripts du dépôt ; les fichiers du jeu restent dans l'espace
 de travail (`work/` → lien ignoré par Git).
 
-## 1. Extraction STFS (`scripts/stfs_extract.py`)
+## 1. Extraction STFS (`tools-src/wakfu-prepare`)
 
 Aucun extracteur STFS Linux maintenu n'était disponible (Velocity et wxPirs ne tournent que sous
 Windows ; `xenia-vfs-dump` impose de compiler Xenia). Extracteur écrit d'après Free60 :
@@ -14,16 +14,13 @@ Windows ; `xenia-vfs-dump` impose de compiler Xenia). Extracteur écrit d'après
 - adressage des blocs (formules Free60/Velocity) ; **chaque bloc lu est vérifié contre son SHA-1**
   de la table de niveau 0 ; noms de fichiers validés (pas de `..`, pas de `/`).
 
-Test : `scripts/test_stfs.py <paquet TU>` (formules d'adressage, extraction réelle, `default.xexp`
-au magic `XEX2`, détection d'un bloc corrompu).
-
 ## 2. XEX patché et image (`tools-src/xexdump`)
 
 Petit outil lié à `XenonUtils` : applique le `.xexp` de la TU #2 avec `XexPatcher` (le même code
 que XenonRecomp), écrit le XEX patché, vide l'image chargée, liste sections et imports.
 Le nom de section `.XBMOVIE` occupe 8 caractères sans zéro final : affichage tronqué à 8.
 
-## 3. Analyse (`scripts/analyse_xex.py`) → `docs/analyse.md`
+## 3. Analyse
 
 En-têtes optionnels, bibliothèques XDK, imports par ordinal (noms : tables Xenia fournies avec
 XenonRecomp), nombre d'appels `bl` par thunk, mots-clés dans les chaînes.
@@ -100,18 +97,18 @@ généré), équivalent VMX côté QEMU. **63 cas, 405 exécutions, 0 échec** ;
 Écart connu, hérité de l'upstream : `stfs*` convertit avec `float()` (arrondi) alors que le
 matériel tronque ; identique dès que la valeur est représentable en simple précision.
 
-## 8. Vérification de compilation (`check/`)
+## 8. Vérification de compilation
 
-`check/CMakeLists.txt` : tout `out/ppc/*.cpp` en bibliothèque statique, Clang ≥ 18, `-O2`,
+Tout `out/ppc/*.cpp` en bibliothèque statique, Clang ≥ 18, `-O2`,
 mêmes options qu'UnleashedRecompLib (`-fno-strict-aliasing -ffp-model=strict -march=sandybridge`).
-`check/link_check.py` : lien `--whole-archive` sans stubs → les symboles manquants doivent être
+Lien `--whole-archive` sans stubs → les symboles manquants doivent être
 exactement les imports du XEX ; puis lien avec stubs vides → doit réussir.
 
 ## 9. Shaders
 
 Les `.xpu`/`.xvu` de `Media/Shaders` sont des conteneurs D3D Xenos (drapeaux `0x102A1100` pixel,
 `0x102A1101` vertex) : XenosRecomp en mode fichier (HLSL) puis dossier (DXC → SPIR-V).
-XenosRecomp non modifié : les 64 VS qu'il ne traduit pas utilisent memexport (cf. `natif-b3-shaders.md`).
+XenosRecomp non modifié : les 64 VS qu'il ne traduit pas utilisent memexport.
 
 ## 10. Optimisations XenonRecomp (`config/wakfu.toml`)
 

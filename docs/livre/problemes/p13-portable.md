@@ -20,7 +20,3 @@ Fil de rendu chargé dans certaines scènes.
 ## Solution
 
 En cours.
-
-## Pour aller plus loin
-
-- [natif.md](../../natif.md)

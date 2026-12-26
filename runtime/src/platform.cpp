@@ -182,7 +182,7 @@ double ThreadCpuMs() {
 #else
 
 // Diagnostic : WAKFU_PROFIL=1 autorise gdb à s'attacher au processus (Yama ptrace_scope = 1 le réserve aux ancêtres),
-// pour le profilage par échantillons (runtime/tests/perf/profil.sh).
+// pour le profilage par échantillons.
 void Init() {
     if (const char* p = getenv("WAKFU_PROFIL"); p && *p == '1') prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);
 }

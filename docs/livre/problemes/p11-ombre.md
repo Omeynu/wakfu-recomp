@@ -18,7 +18,3 @@ Défaut de l'ancienne émulation.
 ## Solution
 
 Aucune : disparu avec le rendu natif.
-
-## Pour aller plus loin
-
-- [natif.md](../../natif.md)
