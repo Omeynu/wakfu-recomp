@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <vector>
 
 typedef struct VkImage_T* VkImage;   // poignée Vulkan, sans inclure vulkan.h
 namespace wk::window {
@@ -19,6 +20,10 @@ bool Focused();                             // fenêtre au premier plan (vrai sa
 bool CaptureDemandee();                     // touche de capture appuyée depuis le dernier appel (option touche_capture)
 bool PerfsVisibles();                       // cadre de performances : option afficher_perfs, basculé par touche_perfs
 void CaptureFaite();                        // capture écrite : message « Capture effectuée » affiché 2 s
+// Le jeu demande à quitter (fil du jeu) : fenêtre mémorisée puis sortie par son propre fil. Ne revient pas.
+[[noreturn]] void Quitter(const char* raison);
+// Capture d'écran du joueur : PNG compressé (SDL 3.4), sinon WritePng.
+bool EnregistrerPng(const std::string& chemin, uint32_t w, uint32_t h, std::vector<uint8_t>& rgba);
 void Pump();                                // événements (au plus toutes les 4 ms) ; fermeture -> sortie
 void PresentNative(VkImage image, uint32_t w, uint32_t h);   // image native (fil natif) -> fenêtre
 

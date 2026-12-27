@@ -1340,7 +1340,8 @@ void FaireEchange(const Commande& c) {
     }
     if (!chemin.empty() || CaptureVoulue(n.image + 1, &chemin)) {
         std::vector<uint8_t> rgba;
-        const bool ok = aLire && Relire(*aLire, &rgba) && WritePng(chemin, aLire->width, aLire->height, rgba);
+        const bool ok = aLire && Relire(*aLire, &rgba) && (touche ? window::EnregistrerPng(chemin, aLire->width, aLire->height, rgba)
+                                                                  : WritePng(chemin, aLire->width, aLire->height, rgba));
         fprintf(stderr, "[capture] %s (image native présentée) : %s\n", chemin.c_str(), ok ? "écrite" : "échec");
         if (ok && touche) window::CaptureFaite();
     }

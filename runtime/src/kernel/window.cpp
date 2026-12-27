@@ -4,6 +4,7 @@
 #include <thread>
 #include "window.h"
 #include "../quit.h"
+#include "../png.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -37,7 +38,28 @@ std::mutex g_padMutex;
 Pad g_pads[2];
 bool g_present2 = false;   // joueur 2 branché
 std::atomic<bool> g_focus{true}, g_capture{false}, g_perfs{false};
+std::atomic<const char*> g_quitter{nullptr};   // raison donnée par Quitter, lue par Pump
 }  // namespace
+
+void Quitter(const char* raison) {
+    if (IsOpen()) {
+        g_quitter = raison;
+        std::this_thread::sleep_for(std::chrono::seconds(2));   // Pump quitte bien avant ; sinon tant pis pour la position de la fenêtre
+    }
+    Quit(kExitOk, raison);
+}
+bool EnregistrerPng(const std::string& chemin, uint32_t w, uint32_t h, std::vector<uint8_t>& rgba) {
+#if defined(WAKFU_HAS_SDL3) && SDL_VERSION_ATLEAST(3, 4, 0)
+    if (rgba.size() != size_t(w) * h * 4) return false;
+    SDL_Surface* s = SDL_CreateSurfaceFrom(int(w), int(h), SDL_PIXELFORMAT_RGBA32, rgba.data(), int(w * 4));
+    const bool ok = s && SDL_SavePNG(s, chemin.c_str());
+    if (!ok) fprintf(stderr, "[capture] SDL : %s\n", SDL_GetError());
+    SDL_DestroySurface(s);
+    return ok;
+#else
+    return WritePng(chemin, w, h, rgba);
+#endif
+}
 
 bool Focused() { return g_focus; }
 bool CaptureDemandee() { return g_capture.exchange(false); }
@@ -256,6 +278,10 @@ void Pump() {
     const auto now = std::chrono::steady_clock::now();
     if (now - last < std::chrono::milliseconds(4)) return;
     last = now;
+    if (const char* raison = g_quitter) {
+        MemoriserFenetre();
+        Quit(kExitOk, raison);
+    }
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         switch (e.type) {

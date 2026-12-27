@@ -49,7 +49,13 @@ WK_IMPORT(XamGetExecutionId) {
 }
 WK_IMPORT(XamLoaderTerminateTitle) {
     WK_TRACE(XamLoaderTerminateTitle);
-    wk::Quit(wk::kExitOk, "le jeu demande à quitter (XamLoaderTerminateTitle)");
+    wk::window::Quitter("le jeu demande à quitter (XamLoaderTerminateTitle)");
+}
+// (chemin, drapeaux) : lance un autre titre, sans chemin le menu de la console (Quitter du menu principal). Ne revient pas : le
+// jeu continuait sur son écran d'achat, dont Quitter était sans effet.
+WK_IMPORT(XamLoaderLaunchTitle) {
+    WK_TRACE(XamLoaderLaunchTitle);
+    wk::window::Quitter("le jeu demande à quitter (XamLoaderLaunchTitle)");
 }
 WK_IMPORT(NetDll_WSAStartup) {
     WK_TRACE(NetDll_WSAStartup);

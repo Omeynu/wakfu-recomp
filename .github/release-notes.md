@@ -1,9 +1,15 @@
-## What's new in v1.0.2
+## What's new in v1.0.3
+
+- **Exit Game** in the main menu now closes the game. It used to show an unlock screen that did nothing.
+- **Screenshots (F12) take several times less space**, with the same quality.
+- **RecompLauncher:** controller rumble is now a strength, as in the game's own launcher.
+
+The first start after this update recompiles the game.
+
+### Since v1.0.0
 
 - **RecompLauncher cloud saves:** a save is no longer "too big for the cloud". Only your saves, achievements and settings are sent, not
   screenshots, logs and backups. Cloud saves made before still restore.
-
-The game itself has not changed since v1.0.1, which brought:
 
 - **Long sessions no longer run out of memory.** Memory that the game gave back was never reused, on the PC or on the graphics card:
   after enough areas or reloads, the game stopped.
@@ -15,8 +21,6 @@ The game itself has not changed since v1.0.1, which brought:
 - **Sharp picture when Windows scaling is above 100 %**, and the mouse pointer is hidden over the game.
 - **Clear message** when the graphics driver stops responding, instead of a frozen picture.
 - Windows user names in any alphabet are supported, and player names follow the game's language.
-
-Coming from v1.0.0 or older, the first start recompiles the game.
 
 **No game files are included.** You need your own copy of Islands of Wakfu (XBLA, title `584109AA`) and its title update 2.
 

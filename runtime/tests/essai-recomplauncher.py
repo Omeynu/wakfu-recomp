@@ -64,6 +64,8 @@ def attendu(nom, ok):
 
 done = [chemin(d) for d in p["prepare"]["done"]]
 attendu("chemins de prepare.done sous {data} ou {install}", all(d.startswith(("{data}", "{install}")) for d in p["prepare"]["done"]))
+# Cloud limité à 95 Mo : jamais le dossier de données entier (captures, journaux, copies de secours)
+attendu("saves : sauvegardes et réglages seulement", all(d.rsplit("/", 1)[1] in ("content", "profile", "profile2", "succes.txt", "config.toml") for d in p["saves"]))
 attendu("préparation : code 0", preparer(True) == 0)
 attendu("préparation : prepare.done écrit", all(d.exists() for d in done))
 attendu("folders.game : jeu gardé trouvé", (dossier(p["folders"]["game"]) / "patched").is_dir())

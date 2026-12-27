@@ -228,11 +228,9 @@
       "id": "rumble",
       "group": "Sound and comfort",
       "label": "Controller rumble",
-      "choices": [
-        { "label": "On", "set": { "entrees/vibrations": "true" } },
-        { "label": "Off", "set": { "entrees/vibrations": "false" } }
-      ],
-      "defaults": { "entrees/vibrations": "true" }
+      "help": "0 turns it off, 1 is the game's own strength.",
+      "slider": { "key": "entrees/vibrations", "min": 0, "max": 1, "step": 0.05, "format": "%.2f" },
+      "defaults": { "entrees/vibrations": "1" }
     },
     {
       "id": "button_icons",
