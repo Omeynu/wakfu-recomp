@@ -1,6 +1,9 @@
-## What's new in v1.0.1
+## What's new in v1.0.2
 
-A correction release, after a full review of the code.
+- **RecompLauncher cloud saves:** a save is no longer "too big for the cloud". Only your saves, achievements and settings are sent, not
+  screenshots, logs and backups. Cloud saves made before still restore.
+
+The game itself has not changed since v1.0.1, which brought:
 
 - **Long sessions no longer run out of memory.** Memory that the game gave back was never reused, on the PC or on the graphics card:
   after enough areas or reloads, the game stopped.
@@ -13,7 +16,7 @@ A correction release, after a full review of the code.
 - **Clear message** when the graphics driver stops responding, instead of a frozen picture.
 - Windows user names in any alphabet are supported, and player names follow the game's language.
 
-The first start after this update recompiles the game.
+Coming from v1.0.0 or older, the first start recompiles the game.
 
 **No game files are included.** You need your own copy of Islands of Wakfu (XBLA, title `584109AA`) and its title update 2.
 
