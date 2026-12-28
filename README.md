@@ -21,6 +21,8 @@
   <span> · </span>
   <a href="docs/faq.md">FAQ</a>
   <span> · </span>
+  <a href="CHANGELOG.md">Release notes</a>
+  <span> · </span>
   <a href="BUILDING.md">Build from source</a>
 </p>
 
