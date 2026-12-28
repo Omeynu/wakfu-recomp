@@ -3,6 +3,12 @@
 Main changes of each version. The full notes and the downloads are on the
 [releases page](https://github.com/Omeynu/wakfu-recomp/releases). Versions follow [SemVer](https://semver.org/).
 
+## [1.0.3] - 2026-12-28
+
+- Exit Game in the main menu closes the game.
+- Screenshots (F12) take several times less space, with the same quality.
+- RecompLauncher: controller rumble is a strength instead of on or off.
+
 ## [1.0.2] - 2026-12-27
 
 - RecompLauncher cloud saves: only saves, achievements and settings are sent, so a save is no longer too big for the cloud.
@@ -62,6 +68,7 @@ Main changes of each version. The full notes and the downloads are on the
 
 - First public version.
 
+[1.0.3]: https://github.com/Omeynu/wakfu-recomp/releases/tag/v1.0.3
 [1.0.2]: https://github.com/Omeynu/wakfu-recomp/releases/tag/v1.0.2
 [1.0.1]: https://github.com/Omeynu/wakfu-recomp/releases/tag/v1.0.1
 [1.0.0]: https://github.com/Omeynu/wakfu-recomp/releases/tag/v1.0.0
