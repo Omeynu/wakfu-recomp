@@ -37,3 +37,5 @@ The first start asks for the game package and the title update 2 package, then r
 
 Windows SmartScreen or an antivirus may warn because the executable is not signed.
 Linux: on Arch-based distributions the launcher can install the missing packages; elsewhere it lists them.
+
+The port is free and will stay free. If you enjoy it, you can [leave a tip on Ko-fi](https://ko-fi.com/omeynu). Thank you!
