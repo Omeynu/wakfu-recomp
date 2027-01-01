@@ -117,6 +117,7 @@ Config Parse(const std::string& text, std::vector<std::string>* errors) {
     Get<bool>(t, "confort", "afficher_perfs", &c.afficherPerfs, errors);
     Get<std::string>(t, "confort", "touche_perfs", &c.perfKey, errors, [](const std::string& v) { return !v.empty(); });
     Get<bool>(t, "confort", "notifications_succes", &c.notificationsSucces, errors);
+    Get<bool>(t, "mods", "menu", &c.menuMods, errors);
     Get<bool>(t, "confort", "passer_par_lanceur", &c.passerParLanceur, errors);
     Get<std::string>(t, "jeu", "langue", &c.langue, errors,
                      [](const std::string& v) { return v == "auto" || LangueXbox(v, "") != 0; });
@@ -193,6 +194,8 @@ std::string Serialize(const Config& c) {
          "touche_perfs = " << q(c.perfKey) << "   # affiche ou masque ce cadre en jeu ; nom de touche SDL\n"
          "notifications_succes = " << b(c.notificationsSucces) << "   # « Succès débloqué : <nom> » affiché 4 s (hors captures)\n"
          "passer_par_lanceur = " << b(c.passerParLanceur) << "   # Jouer dans RecompLauncher ouvre d'abord la fenêtre du lanceur ; false : le jeu tout de suite\n\n"
+         "[mods]\n"
+         "menu = " << b(c.menuMods) << "   # menu de triches et de mods en jeu : F1, ou LB + RB + START à la manette\n\n"
          "[jeu]\n"
          "langue = " << q(c.langue) << "   # auto (langue du système) | fr | en | de | es | it | ja\n\n"
          "[touches]\n"
@@ -257,6 +260,12 @@ bool SaveWindow(const std::string& dataDir, int screen, std::optional<int> x, st
             c.posX && c.posY ? (std::to_string(*c.posX) + "," + std::to_string(*c.posY)).c_str() : "centrée", c.width, c.height,
             ec ? " : échec de l'écriture" : "");
     return !ec;
+}
+
+int CadenceRetenue(int cadence, bool vsync, float hz) {
+    const int ecran = hz > 60.5f ? std::min(int(std::lround(hz)), 960) : 60;
+    if (cadence == kCadenceEcran) return ecran;
+    return vsync && hz > 0 && (cadence == 0 || cadence > ecran) ? ecran : cadence;
 }
 
 int ChoisirGpu(const std::vector<GpuVu>& gpus, const std::string& option, bool* optionTrouvee) {

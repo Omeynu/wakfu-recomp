@@ -26,6 +26,7 @@
 #include "gpu/present.h"
 #include "gpu/vk.h"
 #include "guest.h"
+#include "natif/cache_pipelines.h"
 #include "natif/etats.h"
 #include "natif/interfaces.h"
 #include "natif/journal.h"
@@ -209,6 +210,7 @@ struct Natif {
     VkExtent2D zone{};
     float passeEchelle = 1;      // échelle des cibles de la passe ouverte (viewport, scissor, effacements)
     std::unordered_map<uint64_t, VkPipeline> pipelines;
+    VkPipelineCache cache = VK_NULL_HANDLE;
     uint32_t image = 0;
     float echelle = 1;      // définition interne (config echelle_rendu) : cibles natives ×echelle, tailles invitées inchangées
     uint32_t ombres = 1;    // option ombres : cible de l'ombre (512x512 sans MSAA) ×ombres en plus de ×echelle
@@ -498,6 +500,7 @@ bool CreerImage(uint32_t w, uint32_t h, uint32_t formatInvite, VkSampleCountFlag
         vi.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
         if (vkCreateImageView(n.vk->device, &vi, nullptr, &r.lecture) != VK_SUCCESS) r.lecture = VK_NULL_HANDLE;
     }
+    FermerPasse();   // pas de changement de disposition dans une passe de rendu
     vk::Context::Transition(Cmd(), r.img.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, vk::ImageAspect(f));
     *out = r;
     return true;
@@ -853,8 +856,37 @@ VkPipeline Pipeline(const Instantane& d, VkPrimitiveTopology topo, const Shaders
     pci.pDynamicState = &dy;
     pci.layout = sh.disposition;
     VkPipeline p = VK_NULL_HANDLE;
-    if (vkCreateGraphicsPipelines(n.vk->device, VK_NULL_HANDLE, 1, &pci, nullptr, &p) != VK_SUCCESS) p = VK_NULL_HANDLE;
+    if (vkCreateGraphicsPipelines(n.vk->device, n.cache, 1, &pci, nullptr, &p) != VK_SUCCESS) p = VK_NULL_HANDLE;
     return n.pipelines[k] = p;
+}
+
+// Cache de pipelines relu au démarrage, réécrit par un fil à part 10 s après de nouveaux pipelines (le jeu finit par _Exit :
+// rien ne serait écrit à la sortie).
+void OuvrirCachePipelines() {
+    VkPhysicalDeviceProperties gpu;
+    vkGetPhysicalDeviceProperties(n.vk->physical, &gpu);
+    const std::vector<uint8_t> b = LireCachePipelines(g_dataDir + "/pipelines.cache", gpu);
+    VkPipelineCacheCreateInfo ci{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+    ci.initialDataSize = b.size();
+    ci.pInitialData = b.data();
+    if (vkCreatePipelineCache(n.vk->device, &ci, nullptr, &n.cache) != VK_SUCCESS) n.cache = VK_NULL_HANDLE;
+    fprintf(stderr, "[natif] cache de pipelines : %zu Ko relus\n", b.size() >> 10);
+}
+void GarderCachePipelines() {
+    static size_t gardes = 0;
+    static std::atomic<bool> occupe{false};
+    if (!n.cache || n.image % 600 || n.pipelines.size() == gardes || occupe.exchange(true)) return;
+    gardes = n.pipelines.size();
+    std::thread([device = n.vk->device, cache = n.cache] {
+        size_t t = 0;
+        std::vector<uint8_t> b;
+        if (vkGetPipelineCacheData(device, cache, &t, nullptr) == VK_SUCCESS) b.resize(t);
+        if (t && vkGetPipelineCacheData(device, cache, &t, b.data()) == VK_SUCCESS) {
+            b.resize(t);
+            if (!EcrireCachePipelines(g_dataDir + "/pipelines.cache", b)) fprintf(stderr, "[natif] cache de pipelines non écrit\n");
+        }
+        occupe = false;
+    }).detach();
 }
 
 void PersonnageVu(uint32_t texture);
@@ -1181,6 +1213,8 @@ void BouclePresentation() {
             // au plus 100 ms, comme Presenter : le swap ne dépend que du vblank
             g_cvPresentation.wait_for(l, std::chrono::milliseconds(100), [&] { return int32_t(g_swapCp - a.swap) >= 0; });
             g_aVenir.pop_front();
+            // affichage en retard (écran plus lent que la cadence) : on passe aux plus récentes, sinon la file reste pleine
+            if (int32_t(g_swapCp - a.swap) >= 3 && !g_aVenir.empty()) { a.t->libre = true; continue; }
         }
         if (a.swap != swap) t0 = Horloge::now(), swap = a.swap;
         const auto t = t0 + std::chrono::duration_cast<Horloge::duration>(std::chrono::duration<double>(a.retard));
@@ -1216,6 +1250,7 @@ Tenue* Tenir(VkCommandBuffer cmd, const vk::Image& src) {
         // échantillonnable : CreateImage crée aussi une vue, qui exige cet usage
         if (!n.vk->CreateImage(src.width, src.height, src.format,
                                VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, &t->img)) {
+            n.vk->DestroyImage(t->img);
             t->img = {};
             return nullptr;
         }
@@ -1437,6 +1472,7 @@ void FaireEchange(const Commande& c) {
     }
     n.stats = Stats{};
     n.image++;
+    GarderCachePipelines();
     n.chrono = n.image % 60 >= 50;
     if (n.chrono) n.t = std::chrono::steady_clock::now();
 }
@@ -1469,6 +1505,7 @@ bool Initialiser() {
     VkFormatProperties fp;
     vkGetPhysicalDeviceFormatProperties(n.vk->physical, VK_FORMAT_D24_UNORM_S8_UINT, &fp);
     if (!(fp.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)) n.d24s8 = VK_FORMAT_D32_SFLOAT_S8_UINT;
+    OuvrirCachePipelines();
     g_msaa = config::MsaaEchantillons(config::g.msaa, n.vk->deviceType);
     while (g_msaa > 1 && !(n.vk->sampleCounts & g_msaa)) g_msaa /= 2;   // plafond du GPU
     if (g_msaa == 1) g_msaa = 0;

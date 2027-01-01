@@ -48,6 +48,7 @@ struct Config {
     bool afficherPerfs = false;              // img/s, GPU et CPU (fil natif) par image en haut à droite de l'image
     std::string perfKey = "F3";             // touche (nom SDL) qui affiche ou masque ce cadre en jeu
     bool notificationsSucces = true;         // « Succès débloqué : <nom> » affiché 4 s (journal dans tous les cas)
+    bool menuMods = false;                   // [mods] menu : menu de triches et de mods en jeu (F1, LB + RB + START)
     bool passerParLanceur = true;            // lancé par RecompLauncher : fenêtre du lanceur d'abord (sinon jeu tout de suite)
     // [jeu]
     std::string langue = "auto";             // auto (langue du système) | fr | en | de | es | it | ja
@@ -63,6 +64,9 @@ extern Config g;
 struct GpuVu { std::string nom; int type = 0; bool vulkan13 = false; };
 // Choix du GPU (même règle pour le jeu et le lanceur) : option gpu (partie du nom, casse ignorée), sinon dédié,
 // puis intégré, puis autre ; GPU sans Vulkan 1.3 exclus. -1 : aucun. *optionTrouvee : faux si l'option ne désigne rien.
+// Cadence retenue sur un écran à `hz` (0 = inconnue) : "ecran" résolue ; avec vsync, jamais plus que l'écran (les images en trop
+// s'accumuleraient en file : une demi-seconde de retard à la manette).
+int CadenceRetenue(int cadence, bool vsync, float hz);
 int ChoisirGpu(const std::vector<GpuVu>& gpus, const std::string& option, bool* optionTrouvee = nullptr);
 // Échantillons du multi-échantillonnage retenu (0 : désactivé ; 2, 4 ou 8, avant plafond du GPU) : « active » = 4,
 // « 2x » / « 4x » / « 8x », « desactive » (choix du joueur), « auto » : 4 sur GPU dédié seulement.

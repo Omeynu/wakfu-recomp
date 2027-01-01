@@ -18,10 +18,6 @@ inline uint32_t TiledOffset2DInner(uint32_t x, uint32_t y, uint32_t log2bpp, uin
     return ((off & ~0x1FFu) << 3) + ((off & 0x1C0) << 2) + (off & 0x3F) + ((y & 16) << 7) +
            (((((y & 8) >> 2) + (x >> 3)) & 3) << 6);
 }
-// Décalage en octets de l'élément (x, y)
-inline uint32_t TiledOffset2D(uint32_t x, uint32_t y, uint32_t widthElems, uint32_t log2bpp) {
-    return TiledOffset2DInner(x, y, log2bpp, TiledOffset2DOuter(y, widthElems, log2bpp));
-}
 // Mode d'octets Xenos appliqué à un mot lu en petit-boutiste par le GPU
 inline uint32_t GpuEndianSwap(uint32_t v, uint32_t endian) {
     switch (endian & 3) {

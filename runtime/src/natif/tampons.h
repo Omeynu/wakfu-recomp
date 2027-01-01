@@ -10,7 +10,6 @@ namespace natif {
 struct Buffer { VkBuffer buffer = VK_NULL_HANDLE; VkDeviceSize offset = 0, size = 0; };   // size 0 : échec
 
 bool BuffersInit(wk::vk::Context* vk, uint32_t frames = 2, VkDeviceSize ringBytesPerFrame = 64ull << 20);
-void BuffersShutdown();   // après vkDeviceWaitIdle
 // Début de l'image `frame % frames` : le cœur a attendu la barrière de cette image (anneau réutilisable).
 void BuffersBeginFrame(uint64_t frame);
 // Après l'original de UnlockVertexBuffer 821BAC30 / UnlockIndexBuffer 821BACF0 (pRes = r3 à l'entrée).

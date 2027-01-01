@@ -71,6 +71,11 @@ uint64_t tailleSansLiens(const fs::path& p);   // octets, liens non suivis
 // vide, son contenu est copié une fois dans data (témoin data/.portable-copie) : fichiers absents seulement, rien
 // n'est remplacé ni supprimé, liens non suivis. Renvoie le nombre de fichiers copiés, -1 si rien n'est à faire.
 int64_t migrerPortable(const fs::path& ancien, const fs::path& data);
+// Copie de src vers dst (absent), complète ou pas du tout : une copie interrompue est refaite, jamais prise pour finie.
+void copierDonnees(const fs::path& src, const fs::path& dst);
+// Dossier d'outils ayant « natif » (shaders) : T, sinon celui de la version qui a compilé le jeu (lanceur mis à jour, jeu pas
+// encore recompilé), sinon T.
+fs::path outilsNatifs(const fs::path& D, const fs::path& T);
 // Copies de secours des sauvegardes (suppression.cpp) : content et profile de data copiés dans
 // data/sauvegardes-secours/<nom>/ (nom : AAAA-MM-JJ_HH-MM-SS, date locale), liens non suivis ; puis seules les 5 copies
 // les plus récentes sont gardées (seuls les dossiers à ce format, dans sauvegardes-secours, sont supprimés).
@@ -101,6 +106,13 @@ std::vector<std::string> dependancesManquantes();
 bool pacmanDisponible();
 void installerDependances();   // pkexec pacman -S --needed
 [[noreturn]] void quitterDeSuite();   // fenêtre fermée pendant un travail : outils arrêtés avec le lanceur
+
+// Rapport de bug (rapport.cpp) : en-tête puis extraits des fichiers présents, dossier personnel et nom d'utilisateur masqués.
+std::string masquer(const std::string& texte, const std::string& dossierPerso);
+void ecrireRapport(const fs::path& sortie, const std::string& entete, const std::vector<fs::path>& fichiers, const std::string& dossierPerso);
+// Succès du jeu dans la langue demandée (numéro XLanguage), lus dans l'image préparée ; obtenus : <données>/succes.txt.
+struct SuccesJeu { std::string titre, description; bool obtenu; };
+std::vector<SuccesJeu> succesJeu(const fs::path& image, const fs::path& notes, int langue);
 
 bool parRecompLauncher();   // lancé par RecompLauncher (RECOMPLAUNCHER=1)
 int guiMain();   // lanceur.cpp

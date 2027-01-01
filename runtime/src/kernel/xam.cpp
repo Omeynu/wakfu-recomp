@@ -17,6 +17,7 @@
 #include <vector>
 #include <rl_achievements.h>
 #include "../config.h"
+#include "../mods.h"
 #include "../processus.h"
 #ifdef WAKFU_HAS_SHADERGEN
 #include "../gpu/present.h"
@@ -69,7 +70,18 @@ WK_IMPORT(XamNotifyCreateListener) {
     WK_TRACE(XamNotifyCreateListener);
     Ret(ctx, NewHandle(HandleKind::Listener, 0));
 }
-WK_IMPORT(XNotifyGetNext) { WK_TRACE(XNotifyGetNext); Ret(ctx, 0); }       // aucune notification
+namespace { bool Branchee(uint32_t user); }
+// (écouteur, identifiant voulu, identifiant*, paramètre*) : manette du joueur 1 débranchée ou revenue, rien d'autre
+WK_IMPORT(XNotifyGetNext) {
+    WK_TRACE(XNotifyGetNext);
+    static std::atomic<bool> avant{true};
+    const bool b = Branchee(0);
+    if (avant.exchange(b) == b) { Ret(ctx, 0); return; }
+    fprintf(stderr, "[entrée] manette du joueur 1 %s\n", b ? "de retour" : "débranchée");
+    St32(ctx.r5.u32, 0x12);   // XN_SYS_INPUTDEVICESCHANGED
+    St32(ctx.r6.u32, 0);
+    Ret(ctx, 1);
+}
 WK_IMPORT(XNotifyPositionUI) { WK_TRACE(XNotifyPositionUI); }
 
 // ---------- Utilisateurs ----------
@@ -100,7 +112,7 @@ WK_IMPORT(XamUserGetSigninInfo) {
 WK_IMPORT(XamInputGetCapabilities) {
     WK_TRACE(XamInputGetCapabilities);
     // (utilisateur, drapeaux, X_INPUT_CAPABILITIES*) : type, sous-type, drapeaux, manette (12), vibration (4)
-    if (!Connected(ctx.r3.u32)) { Ret(ctx, ERROR_DEVICE_NOT_CONNECTED); return; }
+    if (!Branchee(ctx.r3.u32)) { Ret(ctx, ERROR_DEVICE_NOT_CONNECTED); return; }
     const uint32_t c = ctx.r5.u32;
     for (uint32_t i = 0; i < 0x14; i += 4) St32(c + i, 0);
     St8(c, 1); St8(c + 1, 1);
@@ -116,6 +128,7 @@ WK_IMPORT(XamInputGetCapabilities) {
 namespace {
 struct Press { double t, d; uint32_t mask; };
 constexpr uint32_t kLUp = 1u << 16, kLDown = 1u << 17, kLLeft = 1u << 18, kLRight = 1u << 19;
+constexpr uint32_t kDebranchee = 1u << 30;   // script : manette du joueur 1 absente
 std::vector<Press> LoadScript(const char* var) {
     std::vector<Press> out;
     const char* e = getenv(var);
@@ -123,7 +136,7 @@ std::vector<Press> LoadScript(const char* var) {
     static const struct { const char* n; uint32_t m; } kNames[] = {
         {"UP", 0x1}, {"DOWN", 0x2}, {"LEFT", 0x4}, {"RIGHT", 0x8}, {"START", 0x10}, {"BACK", 0x20},
         {"LB", 0x100}, {"RB", 0x200}, {"A", 0x1000}, {"B", 0x2000}, {"X", 0x4000}, {"Y", 0x8000},
-        {"LUP", kLUp}, {"LDOWN", kLDown}, {"LLEFT", kLLeft}, {"LRIGHT", kLRight}};
+        {"LUP", kLUp}, {"LDOWN", kLDown}, {"LLEFT", kLLeft}, {"LRIGHT", kLRight}, {"DEBRANCHEE", kDebranchee}};
     std::string s = e;
     size_t i = 0;
     while (i < s.size()) {
@@ -156,12 +169,19 @@ window::Pad ScriptedPad(int joueur) {
     pad.lx = (m & kLRight) ? 32767 : (m & kLLeft) ? -32768 : 0;
     return pad;
 }
-// Joueurs 1 et 2 (utilisateurs 0 et 1) ; le joueur 1 est toujours branché.
+// Joueurs 1 et 2 (utilisateurs 0 et 1) connectés ; le joueur 1 toujours.
 bool Connected(uint32_t user) { return user == 0 || (user == 1 && (g_script2 || window::PadPresent(1))); }
+// Commandes présentes : la manette du joueur 1 peut être débranchée, son profil reste connecté.
+bool Branchee(uint32_t user) {
+    if (user) return Connected(user);
+    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - g_start).count();
+    for (auto& p : g_scripts[0]) if (p.mask == kDebranchee && t >= p.t && t < p.t + p.d) return false;
+    return window::PadPresent(0);
+}
 // Script d'entrées prioritaire pendant ses appuis, sinon manette SDL / clavier de la fenêtre.
 window::Pad CurrentPad(int joueur) {
-    if (window::Pad p = ScriptedPad(joueur); !(p == window::Pad{})) return p;
-    return window::PadState(joueur);
+    const window::Pad p = ScriptedPad(joueur);
+    return mods::Filtrer(joueur, p == window::Pad{} ? window::PadState(joueur) : p);
 }
 // Boutons + directions des sticks et gâchettes (pour les frappes, comme XInput)
 uint32_t KeystrokeMask(const window::Pad& p) {
@@ -185,7 +205,7 @@ WK_IMPORT(XamInputGetState) {
     WK_TRACE(XamInputGetState);
     // (utilisateur, drapeaux, X_INPUT_STATE*) : numéro de paquet, boutons, gâchettes, sticks
     const uint32_t u = ctx.r3.u32;
-    if (!Connected(u)) { Ret(ctx, ERROR_DEVICE_NOT_CONNECTED); return; }
+    if (!Branchee(u)) { Ret(ctx, ERROR_DEVICE_NOT_CONNECTED); return; }
     static std::mutex m;
     static window::Pad last[2];
     static uint32_t packet[2] = {};
@@ -210,7 +230,7 @@ WK_IMPORT(XamInputGetState) {
 // (utilisateur, inutilisé, XINPUT_VIBRATION* : moteurs gauche et droit sur 16 bits)
 WK_IMPORT(XamInputSetState) {
     WK_TRACE(XamInputSetState);
-    if (!Connected(ctx.r3.u32)) { Ret(ctx, ERROR_DEVICE_NOT_CONNECTED); return; }
+    if (!Branchee(ctx.r3.u32)) { Ret(ctx, ERROR_DEVICE_NOT_CONNECTED); return; }
     if (ctx.r5.u32) window::Rumble(int(ctx.r3.u32), Ld16(ctx.r5.u32), Ld16(ctx.r5.u32 + 2));
     Ret(ctx, ERROR_SUCCESS);
 }
@@ -280,7 +300,7 @@ void StartAudioThread() {
     std::thread([t] {
         PPCContext ctx{};
         AttachThread(t, ctx);
-        const bool output = audio::Open();
+        bool output = audio::Open();
         using clock = std::chrono::steady_clock;
         auto next = clock::now(), bilan = next + std::chrono::seconds(10);
         double retardMax = 0, rappelMax = 0;
@@ -319,6 +339,7 @@ void StartAudioThread() {
             }
             if (reveil >= bilan) {   // diagnostic du son haché : une ligne toutes les 10 s
                 bilan += std::chrono::seconds(10);
+                if (!output) output = audio::Open();   // sortie son branchée depuis
                 const audio::Bilan b = audio::Releve();
                 const xma::Bilan x = xma::Releve();
                 uint32_t s[4];
@@ -482,6 +503,7 @@ bool Lanceur() {
 // Succès `id` débloqué par le jeu : journal, RecompLauncher et, option notifications_succes (sauf si le lanceur
 // affiche le sien), « Succès débloqué : <nom> » 4 s ; succès déjà notés dans <données>/succes.txt : journal seulement.
 void Succes(uint32_t id) {
+    if (mods::Triche()) { fprintf(stderr, "[succes] %u ignoré : triche ou mod actif\n", id); return; }
     static std::mutex m;
     std::lock_guard<std::mutex> lock(m);
     const bool lanceur = Lanceur();   // avant la note : les antérieurs ne contiennent pas celui-ci

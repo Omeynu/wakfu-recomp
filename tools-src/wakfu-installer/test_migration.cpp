@@ -65,6 +65,27 @@ int main(int argc, char** argv)
     VERIFIE(migrerPortable(ancien, ancien / "userdata") == -1);
     VERIFIE(!fs::exists(ancien / "userdata" / ".portable-copie"));
 
+    // Ancien <D>/userdata : copie complète ou rien ; le reste d'une copie interrompue ne compte pas
+    const fs::path neuf = t / "neuf", reste = t / "neuf.partiel";
+    fs::create_directories(reste);
+    std::ofstream(reste / "perime") << "x";
+    fs::remove(ancien / "userdata" / "lien");
+    copierDonnees(ancien / "userdata", neuf);
+    VERIFIE(lire(neuf / "saves" / "sous" / "s2") == "deux" && !fs::exists(neuf / "perime") && !fs::exists(reste));
+    fs::create_directory_symlink(t / "absent", ancien / "userdata" / "casse");   // copie impossible : destination jamais créée
+    bool erreur = false;
+    try { copierDonnees(ancien / "userdata", t / "neuf2"); } catch (const std::exception&) { erreur = true; }
+    if (fs::is_symlink(ancien / "userdata" / "casse")) VERIFIE(erreur && !fs::exists(t / "neuf2"));   // Wine : pas de vrai lien
+
+    // Lanceur mis à jour sans recompiler : outils des shaders de la version installée
+    const fs::path D = t / "D", neufs = D / "outils-bbbbbbbbbbbbbbbb", vieux = D / "outils-aaaaaaaaaaaaaaaa";
+    fs::create_directories(D / "outils-tmp" / "natif");
+    VERIFIE(outilsNatifs(D, neufs) == neufs);
+    fs::create_directories(vieux / "natif");
+    VERIFIE(outilsNatifs(D, neufs) == vieux);
+    fs::create_directories(neufs / "natif");
+    VERIFIE(outilsNatifs(D, neufs) == neufs);
+
     if (g_echecs) { std::fprintf(stderr, "%d échec(s)\n", g_echecs); return 1; }
     std::printf("test_migration : tout passe\n");
     return 0;

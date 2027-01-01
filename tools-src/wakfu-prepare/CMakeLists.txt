@@ -38,6 +38,11 @@ endif()
 
 enable_testing()
 add_test(NAME xiso_synthetique COMMAND test_extract unit ${CMAKE_BINARY_DIR}/t-unit)
+# Paquet abîmé dans un dossier donné : ignoré, la recherche continue
+string(REPEAT "CON " 2048 ABIME)
+file(WRITE ${CMAKE_BINARY_DIR}/t-abime/sauvegarde "${ABIME}")
+add_test(NAME dossier_paquet_abime COMMAND wakfu-prepare -o ${CMAKE_BINARY_DIR}/t-abime-sortie ${CMAKE_BINARY_DIR}/t-abime)
+set_tests_properties(dossier_paquet_abime PROPERTIES PASS_REGULAR_EXPRESSION "ignoré : ")
 if(WAKFU_GAME_DIR)
     set(G ${WAKFU_GAME_DIR})
     set(RUN ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:wakfu-prepare> -DGEN=$<TARGET_FILE:test_extract> -DREF=${G})

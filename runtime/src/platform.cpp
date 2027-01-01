@@ -126,6 +126,7 @@ int64_t WriteAt(int fd, const void* buf, uint64_t size, uint64_t offset) {
     return WriteFile(HANDLE(_get_osfhandle(fd)), buf, DWORD(size), &n, &o) ? int64_t(n) : -1;
 }
 bool Truncate(int fd, uint64_t size) { return _chsize_s(fd, int64_t(size)) == 0; }
+bool SyncFile(int fd) { return _commit(fd) == 0; }
 void CloseFile(int fd) { _close(fd); }
 void RegisterCurrentThreadForDump(unsigned) {}
 // FreeConsole avant freopen : sinon (Wine, console créée pour le jeu lancé par WakfuRecomp) elle ferme la poignée
@@ -292,6 +293,7 @@ int OpenFile(const char* path, bool write, bool create, bool truncate) {
 int64_t ReadAt(int fd, void* buf, uint64_t size, uint64_t offset) { return pread(fd, buf, size, off_t(offset)); }
 int64_t WriteAt(int fd, const void* buf, uint64_t size, uint64_t offset) { return pwrite(fd, buf, size, off_t(offset)); }
 bool Truncate(int fd, uint64_t size) { return ftruncate(fd, off_t(size)) == 0; }
+bool SyncFile(int fd) { return fsync(fd) == 0; }
 void CloseFile(int fd) { close(fd); }
 
 namespace {

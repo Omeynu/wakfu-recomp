@@ -14,6 +14,7 @@
 #include <set>
 #include <string>
 #include <vector>
+#include "../mods.h"
 #include "../platform.h"
 #include "../processus.h"
 #include "stub.h"
@@ -28,6 +29,7 @@ namespace {
 constexpr uint32_t STATUS_END_OF_FILE = 0xC0000011, STATUS_NO_MORE_FILES = 0x80000006,
                    STATUS_INVALID_HANDLE = 0xC0000008, STATUS_ACCESS_DENIED = 0xC0000022,
                    STATUS_OBJECT_NAME_COLLISION = 0xC0000035,
+                   STATUS_DISK_FULL = 0xC000007F,
                    STATUS_INVALID_INFO_CLASS = 0xC0000003, STATUS_DIRECTORY_NOT_EMPTY = 0xC0000101;
 
 struct File {
@@ -39,12 +41,15 @@ struct File {
     uint64_t pos = 0;
     bool lectureSeule = false, supprimer = false;   // supprimer : à la fermeture, comme NT
     std::atomic<int> handles{1};                    // NtDuplicateObject
+    std::string remplace;       // fichier réécrit : hostPath est une copie à part, mise à cette place à la fermeture
+    bool echec = false;         // une écriture a échoué : l'ancien fichier est gardé
 };
 
 std::mutex g_fsMutex;
 std::map<std::string, std::string> g_links;   // nom de lien (minuscules, sans '\' final) -> cible
 
 namespace fs = std::filesystem;
+const std::string kEnCours = ".en-cours";   // réécriture pas encore finie (File::remplace), invisible du jeu
 struct Info { bool exists = false, dir = false; uint64_t size = 0, filetime = 0; };
 Info GetInfo(const std::string& p) {
     Info i;
@@ -65,7 +70,8 @@ Info GetInfo(const std::string& p) {
 std::vector<std::string> ListDir(const std::string& p) {
     std::vector<std::string> out;
     std::error_code ec;
-    for (auto& e : fs::directory_iterator(p, ec)) out.push_back(e.path().filename().string());
+    for (auto& e : fs::directory_iterator(p, ec))
+        if (const std::string n = e.path().filename().string(); !n.ends_with(kEnCours)) out.push_back(n);
     return out;
 }
 
@@ -140,6 +146,9 @@ Target Resolve(std::string path, bool create) {
         rel = path.substr(colon + 1);
     }
     if (root.empty()) { root = "game"; rel = path; }
+    if (root == "game" || root == "d" || root == "update")   // mods du joueur d'abord ; la TU du jeu garde la priorité sur le jeu
+        for (const std::string& m : mods::Racines())
+            if (const std::string f = ResolveUnder(m, rel, false); !f.empty() && !GetInfo(f).dir) return {f, true};
     if (root == "game" || root == "d") return {ResolveUnder(g_gameDir, rel, false), true};
     if (root == "update") return {g_overlayDir.empty() ? "" : ResolveUnder(g_overlayDir, rel, false), true};
     std::string base = g_dataDir + "/" + root;
@@ -204,10 +213,13 @@ uint32_t OpenCommon(PPCContext& ctx, uint32_t handleOut, uint32_t access, uint32
         f->entries = ListDir(t.host);
         std::sort(f->entries.begin(), f->entries.end());
     } else {
-        const bool truncate = exists && (disposition == 0 || disposition == 4 || disposition == 5);
+        const bool truncate = exists && !t.readOnly && (disposition == 0 || disposition == 4 || disposition == 5);
         if (!exists) info = 2;
         if (truncate) info = 3;
-        f->fd = platform::OpenFile(t.host.c_str(), !t.readOnly, !exists, truncate);
+        // Fichier vidé puis réécrit (sauvegarde de partie) : l'ancien reste en place jusqu'à la fermeture, une coupure ou un
+        // disque plein ne le perd pas
+        if (truncate) f->remplace = t.host, f->hostPath += kEnCours;
+        f->fd = platform::OpenFile(f->hostPath.c_str(), !t.readOnly, !exists || truncate, truncate);
         if (f->fd < 0) { delete f; return fail(STATUS_ACCESS_DENIED); }
     }
     St32(handleOut, NewHandle(HandleKind::File, 0, f));
@@ -253,8 +265,18 @@ std::string ContentDir(const std::string& name, bool create) {
 void CloseFileHandle(void* host) {
     auto* f = static_cast<File*>(host);
     if (--f->handles) return;
-    if (f->fd >= 0) platform::CloseFile(f->fd);
     std::error_code ec;
+    if (!f->remplace.empty()) {
+        f->echec |= !platform::SyncFile(f->fd);
+        platform::CloseFile(f->fd);
+        if (!f->echec) fs::rename(f->hostPath, f->remplace, ec);
+        if (ec) fs::copy_file(f->hostPath, f->remplace, fs::copy_options::overwrite_existing, ec);   // Windows : ancien encore ouvert ailleurs
+        if (f->echec || ec) {
+            fprintf(stderr, "[fichier] écriture impossible, ancien fichier gardé : %s\n", f->remplace.c_str());
+        }
+        if (f->echec || !ec) fs::remove(f->hostPath, ec);
+        f->hostPath = f->remplace;
+    } else if (f->fd >= 0) platform::CloseFile(f->fd);
     if (f->supprimer && !fs::remove(f->hostPath, ec)) fprintf(stderr, "[fichier] suppression impossible : %s\n", f->hostPath.c_str());
     delete f;
 }
@@ -307,7 +329,13 @@ WK_IMPORT(NtWriteFile) {
     uint64_t off = f->pos;
     if (ctx.r10.u32) { int64_t o = int64_t(Ld64(ctx.r10.u32)); if (o >= 0) off = uint64_t(o); }
     int64_t n = platform::WriteAt(f->fd, Host(ctx.r8.u32), ctx.r9.u32, off);
-    if (n < 0) { Complete(ctx.r4.u32, ctx.r7.u32, STATUS_ACCESS_DENIED, 0); Ret(ctx, STATUS_ACCESS_DENIED); return; }
+    if (n < 0 || uint64_t(n) < ctx.r9.u32) {
+        f->echec = true;
+        const uint32_t s = n < 0 ? STATUS_ACCESS_DENIED : STATUS_DISK_FULL;
+        Complete(ctx.r4.u32, ctx.r7.u32, s, 0);
+        Ret(ctx, s);
+        return;
+    }
     f->pos = off + n;
     Complete(ctx.r4.u32, ctx.r7.u32, STATUS_SUCCESS, uint32_t(n));
     Ret(ctx, STATUS_SUCCESS);
@@ -349,7 +377,8 @@ WK_IMPORT(NtSetInformationFile) {
     switch (cls) {
         case 14: f->pos = Ld64(in); break;                                          // position
         case 20: case 19:                                                            // fin / allocation
-            if (f->fd >= 0 && !platform::Truncate(f->fd, Ld64(in))) status = STATUS_ACCESS_DENIED; break;
+            if (f->fd >= 0 && !platform::Truncate(f->fd, Ld64(in))) status = STATUS_ACCESS_DENIED, f->echec = true;
+            break;
         case 13:                                                                     // suppression
             if (f->lectureSeule) status = STATUS_ACCESS_DENIED;
             else if (std::error_code ec; Ld8(in) && f->dir && !fs::is_empty(f->hostPath, ec)) status = STATUS_DIRECTORY_NOT_EMPTY;

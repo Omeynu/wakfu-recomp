@@ -32,6 +32,7 @@ int OpenFile(const char* path, bool write, bool create, bool truncate);
 int64_t ReadAt(int fd, void* buf, uint64_t size, uint64_t offset);
 int64_t WriteAt(int fd, const void* buf, uint64_t size, uint64_t offset);
 bool Truncate(int fd, uint64_t size);
+bool SyncFile(int fd);   // données écrites sur le disque
 void CloseFile(int fd);
 
 // Lance un outil (args[0] = chemin), sorties jetées, et attend sa fin : code de sortie, -1 si lancement impossible ou

@@ -1,6 +1,7 @@
 // Hôte du jalon 1 : charge l'image recompilée d'Islands of Wakfu et exécute _xstart.
 // Usage : wakfu <image.bin> <default.xex patché> <dossier du jeu> [dossier de la TU] [dossier de données]
 #include "config.h"
+#include "mods.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -76,6 +77,7 @@ int main(int argc, char** argv) {
     if (argc > 4) wk::g_overlayDir = argv[4];
     if (argc > 5) wk::g_dataDir = argv[5];
     wk::config::Load(wk::g_dataDir);
+    wk::mods::Charger();
     // option [confort] console (Windows) ; sous Linux, le lanceur (WAKFU_JOURNAL) veut toujours journal.log
     if (!wk::config::g.console || getenv("WAKFU_JOURNAL")) {
         RotateJournals(wk::g_dataDir);

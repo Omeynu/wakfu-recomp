@@ -15,8 +15,9 @@ struct Entry {
     uint64_t key = 0;        // version convertie (flux, décalage, pas) ; 0 = rien
     bool dirty = true, dynamic = false;
     uint32_t adresse = 0;    // données invitées converties
-    uint64_t lastUnlock = ~0ull, ringFrame = ~0ull;
-    Buffer ring;             // dynamiques : copie de l'image ringFrame
+    uint64_t lastUnlock = ~0ull, ringFrame = ~0ull, devFrame = ~0ull;   // devFrame : dernière image qui lit dev
+    uint64_t ringKey = 0;
+    Buffer ring;             // version ringKey dans l'anneau de l'image ringFrame : dynamiques, ou 2e version de l'image
 };
 struct Dead { Owned o; uint64_t due; };
 
@@ -74,19 +75,32 @@ template <class F>
 Buffer Serve(VkCommandBuffer upload, uint32_t res, uint32_t adresse, uint64_t key, VkDeviceSize size, F fill) {
     std::lock_guard lk(g_mu);
     Entry& e = g_entries[res];
-    if (e.dynamic) {
-        if (e.key == key && e.ringFrame == g_frame && !e.dirty) return e.ring;
-    } else if (e.key == key && !e.dirty) {
+    if (!e.dirty && e.ringKey == key && e.ringFrame == g_frame) return e.ring;
+    if (!e.dynamic && e.key == key && !e.dirty) {
+        e.devFrame = g_frame;
         return {e.dev.buffer, 0, size};
     }
     Buffer staged;
     uint8_t* p = RingAlloc(size, &staged);
     if (!p) return {};
     fill(p);
-    e.key = key;
     e.adresse = adresse;
+    // Les copies de l'image passent avant tous ses draws : un tampon déjà lu dans cette image n'est pas réécrit, la nouvelle
+    // version (autre décalage, autre déclaration, données changées) est servie par l'anneau.
+    const bool deuxieme = !e.dynamic && e.dev.buffer && e.devFrame == g_frame;
+    if (deuxieme) {
+        static bool dit = false;
+        if (!dit) fprintf(stderr, "[natif] tampon %08X : deux versions dans une image\n", res), dit = true;
+    }
+    if (e.dynamic || deuxieme) {
+        if (e.dirty) e.key = 0;   // dev est périmé
+        e.dirty = false;
+        e.ring = staged, e.ringKey = key, e.ringFrame = g_frame;
+        return staged;
+    }
+    e.key = key;
     e.dirty = false;
-    if (e.dynamic) { e.ring = staged; e.ringFrame = g_frame; return staged; }
+    e.devFrame = g_frame;
     if (e.dev.cap < size) {
         if (e.dev.buffer) g_dead.push_back({e.dev, g_frame + g_frames});
         e.dev = {};
@@ -125,18 +139,6 @@ bool BuffersInit(wk::vk::Context* vk, uint32_t frames, VkDeviceSize ringBytesPer
     if (wk::vk::vkMapMemory(vk->device, g_ring.memory, 0, VK_WHOLE_SIZE, 0, &p) != VK_SUCCESS) { Destroy(g_ring); return false; }
     g_ringMap = (uint8_t*)p;
     return true;
-}
-
-void BuffersShutdown() {
-    std::lock_guard lk(g_mu);
-    if (!g_vk) return;
-    for (auto& [res, e] : g_entries) Destroy(e.dev);
-    for (Dead& d : g_dead) Destroy(d.o);
-    g_entries.clear();
-    g_dead.clear();
-    Destroy(g_ring);   // libère aussi la projection
-    g_ringMap = nullptr;
-    g_vk = nullptr;
 }
 
 void BuffersBeginFrame(uint64_t frame) {

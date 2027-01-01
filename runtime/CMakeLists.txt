@@ -13,7 +13,7 @@ set(TOMLPP_INCLUDE "${SIMDE_DIR}/../tomlplusplus/include")
 set(XXHASH_INCLUDE "${SIMDE_DIR}/../xxHash")   # empreintes des shaders (XXH3)
 
 add_executable(wakfu
-    src/main.cpp src/config.cpp src/game_log.cpp src/d3d_lock.cpp src/d3d_ombre.cpp src/guest.cpp src/process.cpp src/platform.cpp
+    src/main.cpp src/config.cpp src/mods.cpp src/game_log.cpp src/d3d_lock.cpp src/d3d_ombre.cpp src/guest.cpp src/process.cpp src/platform.cpp
     src/kernel/stub.cpp src/kernel/variables.cpp src/kernel/core.cpp
     src/kernel/sync.cpp src/kernel/threads.cpp src/kernel/gpu.cpp src/kernel/files.cpp src/kernel/xam.cpp src/kernel/profile.cpp src/kernel/xma.cpp src/kernel/audio_out.cpp src/kernel/strings.cpp src/kernel/format.cpp src/kernel/gpu_cp.cpp src/kernel/window.cpp src/png.cpp src/police_messages.cpp
     ${GEN_DIR}/imports_stub.cpp)
@@ -225,6 +225,14 @@ target_include_directories(wakfu_unit_profile PRIVATE src "${PPC_DIR}" "${SIMDE_
 target_compile_options(wakfu_unit_profile PRIVATE -O1 -g -march=sandybridge)
 if(WIN32)
     target_link_options(wakfu_unit_profile PRIVATE -static -fuse-ld=lld)
+endif()
+
+# Fichiers réécrits (sauvegarde de partie)
+add_executable(wakfu_unit_files tests/unit_files.cpp src/guest.cpp src/platform.cpp src/kernel/files.cpp)
+target_include_directories(wakfu_unit_files PRIVATE src "${PPC_DIR}" "${SIMDE_DIR}")
+target_compile_options(wakfu_unit_files PRIVATE -O1 -g -march=sandybridge)
+if(WIN32)
+    target_link_options(wakfu_unit_files PRIVATE -static -fuse-ld=lld)
 endif()
 
 # Décodage XMA par FFmpeg (libavcodec, décodeur xma2, LGPL) s'il est trouvé par pkg-config ; sinon les tampons

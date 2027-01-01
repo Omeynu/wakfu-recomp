@@ -83,7 +83,9 @@ uint32_t Write(const std::string& dir, uint32_t count, uint32_t settings) {
         const std::string path = FileOf(dir, id), tmp = path + ".tmp";
         {
             std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-            if (!f.write(v.data(), std::streamsize(v.size()))) continue;
+            f.write(v.data(), std::streamsize(v.size()));
+            f.close();   // disque plein : l'échec n'apparaît qu'ici
+            if (!f) { fs::remove(tmp, ec); continue; }
         }
         fs::rename(tmp, path, ec);
         if (!ec) written++;

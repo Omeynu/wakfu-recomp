@@ -59,6 +59,7 @@ graphics card with Vulkan 1.3. The [install guide](docs/install.md) covers the r
 - **Local co-op** for two players, with controllers or a keyboard that you can remap.
 - **Six languages** for the game and its launcher: English, French, German, Spanish, Italian and Japanese.
 - **A launcher that works with a controller**, with the settings that matter and presets for the rest.
+- **A mod menu in game**, off by default: cheats, level select, effects and [your own mods](docs/mods.md).
 - **One file to run.** The Windows installer includes everything it needs.
 
 The game runs from the intro videos to the first area, with saves. Performance depends on the PC: see

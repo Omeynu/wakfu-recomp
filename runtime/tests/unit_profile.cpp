@@ -50,6 +50,15 @@ int main(int argc, char** argv) {
     profile::Read(dir, 3, ids, buf, 0, 0);
     CHECK(Ld32(buf + 8 + 80) == 0 && Ld32(buf + 8 + 8) == 0);
 
+    // disque plein : l'ancien réglage reste, l'échec est rendu
+    if (std::error_code ec; std::filesystem::exists("/dev/full", ec)) {
+        std::filesystem::create_symlink("/dev/full", dir + "/10040002.bin.tmp", ec);
+        St32(s + 40 + 0x20, 99);
+        CHECK(!ec && profile::Write(dir, 1, s + 40) == 0);
+        profile::Read(dir, 3, ids, buf, 0, 0);
+        CHECK(Ld32(e1 + 0x20) == 1234);
+    }
+
     std::filesystem::remove_all(dir);
     printf(g_fail ? "%d échec(s)\n" : "OK\n", g_fail);
     return g_fail ? 1 : 0;

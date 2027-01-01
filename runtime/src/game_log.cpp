@@ -3,18 +3,31 @@
 #include <cstdio>
 #include <cstring>
 #include <set>
+#include <chrono>
 #include <cstdlib>
 #include "config.h"
 #include "guest.h"
+#include "platform.h"
 #include "kernel/sync.h"
 #include "trace.h"
 
 // D3D BlockOnFence (thread du jeu) : trace seulement
+static thread_local std::chrono::steady_clock::time_point t_attente;
 PPC_FUNC_IMPL(__imp__sub_821BD620);
 PPC_FUNC(sub_821BD620) {
     wk::trace::Mark('B', ctx.r4.u32);
+    t_attente = std::chrono::steady_clock::now();
     __imp__sub_821BD620(ctx, base);
     wk::trace::Mark('b');
+}
+// Un tour de son attente active. Sur la console le cœur n'avait rien d'autre à faire ; ici elle occupait un cœur entier. Après
+// 1 ms (le jeu a fini son image en avance), pauses de 100 µs ; les attentes courtes restent actives, sans retard.
+PPC_FUNC_IMPL(__imp__sub_821BBCE8);
+PPC_FUNC(sub_821BBCE8) {
+    static const bool repos = !getenv("WAKFU_ATTENTE_ACTIVE");
+    const auto t = std::chrono::steady_clock::now();
+    if (repos && t - t_attente > std::chrono::milliseconds(1)) wk::platform::SleepUntil(t + std::chrono::microseconds(100));
+    __imp__sub_821BBCE8(ctx, base);
 }
 
 static const bool g_gameLog = getenv("WAKFU_GAMELOG") && *getenv("WAKFU_GAMELOG") == '1';

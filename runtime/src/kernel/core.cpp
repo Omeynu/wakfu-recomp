@@ -113,6 +113,7 @@ void Recycler(bool tout) {
         Free(r.tas, r.a);
     }
 }
+[[maybe_unused]] const bool g_reprise = (g_recuperer = [] { Recycler(true); }, true);   // tas épuisé (guest.cpp, Alloc)
 bool Rendre(Heap tas, uint32_t a) {
     std::lock_guard<std::mutex> l(g_rendusMutex);
     if (!a || !TailleBloc(tas, a)) return false;

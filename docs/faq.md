@@ -51,4 +51,6 @@ distributed. This happens once, unless an update changes the generated code.
 - Windows: `%APPDATA%\WakfuRecomp\journal.log`
 - Linux: `~/.local/share/wakfu-recomp/userdata/journal.log`
 
+The launcher can gather them for you: **Installation > Prepare a bug report**. It hides your user name and sends nothing.
+
 Attach this file when you [report a bug](https://github.com/Omeynu/wakfu-recomp/issues/new/choose).

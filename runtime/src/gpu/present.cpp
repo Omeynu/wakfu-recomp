@@ -1,6 +1,7 @@
 // Présentation (voir present.h) : image native -> image source (blit) -> post-traitement / FSR -> étirement (blit)
 // vers l'image de la chaîne d'échange, une image en vol.
 #include "../config.h"
+#include "../mods.h"
 #include "present.h"
 #include "fsr1.h"
 #include "../png.h"
@@ -70,7 +71,7 @@ struct State {
         VkDeviceMemory mem = VK_NULL_HANDLE;
         uint32_t w = 0, h = 0, echelle = 0;
         std::string s;
-    } capture, perfs, succes;
+    } capture, perfs, succes, menu;
 };
 State* g = nullptr;
 std::atomic<int64_t> g_annonceFin{0};   // fin d'affichage du message de capture (steady_clock, ns)
@@ -83,14 +84,37 @@ int64_t MaintenantNs() {
 }
 
 
+// Menu de mods : une ligne de texte par entrée, la ligne choisie en couleurs inversées.
+std::vector<uint8_t> MenuRgba(const std::vector<std::string>& lignes, int choisie, uint32_t e, uint32_t* w, uint32_t* h) {
+    struct Morceau { std::vector<uint8_t> px; uint32_t w, h; };
+    std::vector<Morceau> m;
+    *w = *h = 0;
+    for (const std::string& s : lignes) {
+        Morceau x;
+        x.px = TexteRgba(s, e, &x.w, &x.h);
+        *w = std::max(*w, x.w), *h += x.h;
+        m.push_back(std::move(x));
+    }
+    std::vector<uint8_t> r(size_t(*w) * *h * 4);
+    size_t y = 0;
+    for (size_t i = 0; i < m.size(); i++)
+        for (uint32_t l = 0; l < m[i].h; l++, y++) {
+            uint8_t* d = &r[y * *w * 4];
+            const uint8_t* s = &m[i].px[size_t(l) * m[i].w * 4];
+            for (uint32_t x = 0; x < *w; x++) memcpy(d + 4 * x, x < m[i].w ? s + 4 * x : m[i].px.data(), 4);   // prolongé par la couleur du cadre
+            if (int(i) == choisie) for (uint32_t x = 0; x < *w; x++) for (int c = 0; c < 3; c++) d[4 * x + c] = uint8_t(255 - d[4 * x + c]);
+        }
+    return r;
+}
+
 // Cadre du message `s` à l'échelle `e` dans le tampon de `t` (refait si le texte ou l'échelle change). Appelé après
 // WaitFrame : l'ancien tampon n'est plus lu par le GPU.
-bool EnsureTexte(State::Texte& t, const std::string& s, uint32_t e) {
+bool EnsureTexte(State::Texte& t, const std::string& s, uint32_t e, const std::vector<std::string>* menu = nullptr, int choisie = 0) {
     if (t.buf && t.echelle == e && t.s == s) return true;
     VkDevice dev = g->ctx->device;
     if (t.buf) vkDestroyBuffer(dev, t.buf, nullptr), vkFreeMemory(dev, t.mem, nullptr);
     t.buf = VK_NULL_HANDLE, t.mem = VK_NULL_HANDLE, t.echelle = 0;
-    const std::vector<uint8_t> rgba = TexteRgba(s, e, &t.w, &t.h);
+    const std::vector<uint8_t> rgba = menu ? MenuRgba(*menu, choisie, e, &t.w, &t.h) : TexteRgba(s, e, &t.w, &t.h);
     VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bi.size = rgba.size();
     bi.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
@@ -616,6 +640,12 @@ void PresentFrameImage(VkImage native, uint32_t w, uint32_t h, uint32_t drawable
         CopierTexte(cmd, dst, g->succes, (int32_t(g->extent.width) - int32_t(g->succes.w)) / 2, int32_t(32 * e));
     if (!perfs.empty() && EnsureTexte(g->perfs, perfs, e))
         CopierTexte(cmd, dst, g->perfs, int32_t(g->extent.width) - int32_t(g->perfs.w + 8 * e), int32_t(8 * e));
+    std::vector<std::string> menu;
+    if (int choisie = 0; mods::Affiche(&menu, &choisie)) {
+        std::string cle = std::to_string(choisie);
+        for (auto& l : menu) cle += "\n" + l;
+        if (EnsureTexte(g->menu, cle, e, &menu, choisie)) CopierTexte(cmd, dst, g->menu, int32_t(16 * e), int32_t(40 * e));
+    }
     vk::Context::Transition(cmd, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
     vkEndCommandBuffer(cmd);
 

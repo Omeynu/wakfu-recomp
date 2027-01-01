@@ -48,6 +48,7 @@ reached the screen: 237 and 175 per second.
 | Key | Action |
 |---|---|
 | F3 | show frame rate, GPU and CPU time |
+| F1, or LB + RB + START | [mod menu](mods.md), if you turned it on |
 | F12 | save a screenshot |
 | Alt+Enter | switch between window and full screen |
 | Back + Start, held 3 seconds | quit with a controller |

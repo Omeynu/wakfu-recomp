@@ -152,6 +152,27 @@ uint64_t tailleSansLiens(const fs::path& p)
     return t;
 }
 
+void copierDonnees(const fs::path& src, const fs::path& dst)
+{
+    fs::path partiel = dst;
+    partiel += ".partiel";
+    if (fs::exists(fs::symlink_status(partiel))) supprimerDans(partiel, partiel);   // reste d'une copie interrompue
+    fs::copy(src, partiel, fs::copy_options::recursive);
+    fs::rename(partiel, dst);
+}
+
+fs::path outilsNatifs(const fs::path& D, const fs::path& T)
+{
+    std::error_code ec;
+    if (fs::exists(T / "natif", ec)) return T;
+    for (auto it = fs::directory_iterator(D, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
+    {
+        const std::string n = u8(it->path().filename());   // outils-<16 chiffres hexa>
+        if (n.size() == 23 && n.rfind("outils-", 0) == 0 && fs::exists(it->path() / "natif")) return it->path();
+    }
+    return T;
+}
+
 int64_t migrerPortable(const fs::path& ancien, const fs::path& data)
 {
     const fs::path src = ancien / "userdata", fait = data / ".portable-copie";

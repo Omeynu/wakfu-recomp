@@ -1,7 +1,7 @@
 // B3 : interfaces entre le cœur natif (device.cpp) et le raccord (natif/raccord.cpp) : shaders précompilés
 // (XenosRecomp -> SPIR-V), sommets et tampons (natif/sommets, natif/tampons), textures
 // (natif/textures). Faux : le draw est ignoré et compté par cause (ligne [natif N]).
-// Appelées sur le fil du rendu natif, sauf ShaderVu et ShaderCree (fil du jeu, crochets D3D).
+// Appelées sur le fil du rendu natif, sauf ShaderCree (fil du jeu, crochets D3D).
 #pragma once
 #include <array>
 #include <cstdint>
@@ -59,7 +59,6 @@ struct ShadersNatifs {
     int (*lier)(VkCommandBuffer, VkPipelineLayout, const Instantane&) = nullptr;
 };
 bool ObtenirShaders(const Instantane& d, ShadersNatifs* out);
-void ShaderVu(uint32_t shader, bool pixel);   // SetVertexShader/SetPixelShader : traduction anticipée possible
 // Après l'original de CreateVertexShader 821AE0A8 / CreatePixelShader 821ADEC0 : empreinte XXH3 du conteneur.
 void ShaderCree(uint32_t objet, uint32_t conteneur);
 

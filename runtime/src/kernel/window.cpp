@@ -3,6 +3,7 @@
 #include <chrono>
 #include <thread>
 #include "window.h"
+#include "../mods.h"
 #include "../quit.h"
 #include "../png.h"
 #include <cmath>
@@ -37,6 +38,7 @@ namespace {
 std::mutex g_padMutex;
 Pad g_pads[2];
 bool g_present2 = false;   // joueur 2 branché
+bool g_absente1 = false;   // manette du joueur 1 débranchée, clavier pas encore utilisé à sa place
 std::atomic<bool> g_focus{true}, g_capture{false}, g_perfs{false};
 std::atomic<const char*> g_quitter{nullptr};   // raison donnée par Quitter, lue par Pump
 }  // namespace
@@ -76,7 +78,7 @@ Pad PadState(int joueur) {
 }
 bool PadPresent(int joueur) {
     std::lock_guard<std::mutex> lock(g_padMutex);
-    return joueur == 0 || (joueur == 1 && g_present2);
+    return joueur == 0 ? !g_absente1 : joueur == 1 && g_present2;
 }
 
 #ifdef WAKFU_HAS_SDL3
@@ -248,10 +250,10 @@ void Open() {
         fprintf(stderr, "[fenetre] mode %dx%d : %s (plein écran du bureau)\n", config::g.width, config::g.height, SDL_GetError());
     SDL_ShowWindow(g_window);
     SDL_HideCursor();   // le jeu n'a pas de souris (le curseur revient hors de l'image : barre de titre, autres fenêtres)
-    if (config::g.cadence == config::kCadenceEcran) {   // après l'ouverture : écran et mode réels de la fenêtre
+    if (config::g.cadence == config::kCadenceEcran || config::g.vsync) {   // après l'ouverture : écran et mode réels de la fenêtre
         const SDL_DisplayMode* m = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(g_window));
-        config::g.cadence = m && m->refresh_rate > 60.5f ? std::min(int(std::lround(m->refresh_rate)), 960) : 60;
-        fprintf(stderr, "[cadence] écran à %.2f Hz : %d images par seconde\n", m ? m->refresh_rate : 0.0f, config::g.cadence);
+        config::g.cadence = config::CadenceRetenue(config::g.cadence, config::g.vsync, m ? m->refresh_rate : 0.0f);
+        fprintf(stderr, "[cadence] écran à %.2f Hz : %d images par seconde (0 : illimitée)\n", m ? m->refresh_rate : 0.0f, config::g.cadence);
     }
     fprintf(stderr, "[fenetre] %dx%d, mode %s, vsync %s, écran %d\n", config::g.width, config::g.height,
             config::g.mode.c_str(), config::g.vsync ? "oui" : "non", ecran);
@@ -299,6 +301,7 @@ void Pump() {
             if (e.key.repeat) break;
             if (e.key.scancode == g_toucheCapture && g_toucheCapture != SDL_SCANCODE_UNKNOWN) g_capture = true;
             if (e.key.scancode == g_touchePerfs && g_touchePerfs != SDL_SCANCODE_UNKNOWN) g_perfs = !g_perfs;
+            if (e.key.scancode == SDL_SCANCODE_F1) mods::Basculer();
             if (g_window && (e.key.mod & SDL_KMOD_ALT) && (e.key.scancode == SDL_SCANCODE_RETURN || e.key.scancode == SDL_SCANCODE_KP_ENTER)) {
                 g_altEntree = true;
                 BasculerPleinEcran();
@@ -338,6 +341,7 @@ void Pump() {
     bool comboTenu = false;
     Pad pads[2];
     bool present2 = false;
+    static bool manette1 = false;   // joueur 1 à la manette : branchée une fois, pas remplacée par le clavier depuis
     for (SDL_Gamepad* c : g_controllers)
         comboTenu |= c && SDL_GetGamepadButton(c, SDL_GAMEPAD_BUTTON_BACK) && SDL_GetGamepadButton(c, SDL_GAMEPAD_BUTTON_START);
     for (int j = 0; j < 2; j++) {
@@ -354,6 +358,7 @@ void Pump() {
                 }
         }
         pads[j] = MapPad(axes, buttons, JoueurClavier() == j ? keys : nullptr, config::g.deadZone);
+        if (j == 0) manette1 = c || (manette1 && pads[0] == Pad{});
         if (j == 1) present2 = c || (config::g.joueurs[1] == "clavier" && g_window);
     }
     if (!comboTenu) quitSince = {};
@@ -362,6 +367,7 @@ void Pump() {
     std::lock_guard<std::mutex> lock(g_padMutex);
     g_pads[0] = pads[0], g_pads[1] = pads[1];
     g_present2 = present2;
+    g_absente1 = manette1 && !ManetteDu(0);
 }
 
 // Option vibrations (intensité 0 à 1) : moteurs gauche (basse fréquence) et droit (haute fréquence), 0 à 65535.

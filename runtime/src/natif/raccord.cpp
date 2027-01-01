@@ -553,8 +553,6 @@ VkDeviceAddress EcrireBloc(const void* p) {
     return e.inter[e.slot].adr + at;
 }
 
-void ShaderVu(uint32_t, bool) {}
-
 void OublierLiaisons() {
     e.jeuxLies[0] = e.jeuxLies[1] = VK_NULL_HANDLE;
     memset(e.pushLie, 0, sizeof e.pushLie);

@@ -75,7 +75,9 @@ void classify(const fs::path& in, std::vector<Source>& out)
         for (auto it = fs::recursive_directory_iterator(in, fs::directory_options::skip_permission_denied); it != fs::recursive_directory_iterator(); ++it)
         {
             if (it.depth() >= 4) it.disable_recursion_pending();
-            if (it->is_regular_file() && it->file_size() >= 0x1000) classifyFile(it->path(), out);
+            if (!it->is_regular_file() || it->file_size() < 0x1000) continue;
+            try { classifyFile(it->path(), out); }   // fichier étranger au jeu (sauvegarde, paquet abîmé) : n'arrête pas la recherche
+            catch (const std::exception& e) { std::printf("ignoré : %s\n", e.what()); }
         }
         return;
     }

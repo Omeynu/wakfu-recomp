@@ -92,6 +92,7 @@ ninja -C "$BLD/stub" >> "$BLD/stub.log"
 "$BLD/stub/test_suppression" "$(mktemp -d -p "$BLD")"
 "$BLD/stub/test_migration" "$(mktemp -d -p "$BLD")"
 "$BLD/stub/test_secours" "$(mktemp -d -p "$BLD")"
+"$BLD/stub/test_rapport" "$(mktemp -d -p "$BLD")"
 "$BLD/stub/test_textes"
 for l in "$BLD/imgui/LICENSE.txt:imgui" "$REPO/tools-src/wakfu-installer/polices/OFL-almendra.txt:Almendra-OFL-1.1" "$REPO/tools-src/wakfu-installer/polices/OFL-alegreyasans.txt:AlegreyaSans-OFL-1.1" "$REPO/tools-src/wakfu-installer/polices/OFL-notosansjp.txt:NotoSansJP-OFL-1.1" "$BLD/zstd-src/LICENSE:zstd" "$BLD/sdl3-src/LICENSE.txt:SDL3"; do
     mkdir -p "$ST/licences"; cp "${l%%:*}" "$ST/licences/${l##*:}.txt"

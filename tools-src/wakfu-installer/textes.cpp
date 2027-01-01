@@ -311,6 +311,15 @@ const Entree kTextes[] = {
     { T_Icones, "Icônes des boutons", "Button icons" },
     { T_IconesAide, "Icônes Xbox du jeu ou PlayStation dessinées par WakfuRecomp", "The game's Xbox icons, or PlayStation ones drawn by WakfuRecomp" },
     { T_IconesAuto, "Auto (selon la manette du joueur 1)", "Auto (from player 1's controller)" },
+    { T_Succes, "Succès", "Achievements" },
+    { T_EtatSucces, "%d sur %d", "%d of %d" },
+    { T_Rapport, "Préparer un rapport de bug", "Prepare a bug report" },
+    { T_RapportPret, "%s est prêt à joindre à votre message. Rien n'est envoyé, votre nom d'utilisateur est masqué.",
+      "%s is ready to attach to your message. Nothing is sent, and your user name is hidden." },
+    { T_ErrRapport, "Rapport impossible : %s", "Report failed: %s" },
+    { T_MenuMods, "Menu de mods", "Mod menu" },
+    { T_MenuModsAide, "Triches, niveaux, effets et vos mods, en jeu : F1, ou LB + RB + START à la manette. Une triche bloque les succès jusqu'au prochain lancement ; vos sauvegardes sont copiées avant.",
+      "Cheats, levels, effects and your own mods, in game: F1, or LB + RB + START on the controller. A cheat turns achievements off until you restart; your saves are backed up first." },
 };
 
 static_assert(sizeof kTextes / sizeof kTextes[0] == NbTextes, "texte manquant ou en double");

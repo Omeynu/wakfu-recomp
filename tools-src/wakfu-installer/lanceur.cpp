@@ -447,7 +447,7 @@ bool debutCarte(const char* id, ImVec2 pos, ImVec2 taille)
 void finCarte() { ImGui::EndChild(); }
 
 // ---- Application ----
-enum class Ecran { Accueil, Choix, Verification, Progression, Reglages, Jouer, Installation, Fatale, Anciennes, Desinstaller, Desinstalle };
+enum class Ecran { Accueil, Choix, Verification, Progression, Reglages, Jouer, Installation, Fatale, Anciennes, Desinstaller, Desinstalle, Succes };
 enum class Job { Aucun, Verification, Construction, Suppression };
 
 struct Fichier { fs::path p; bool ok = false; std::string erreur; };
@@ -515,6 +515,9 @@ struct App
     std::vector<std::string> copies;
     std::string copieChoisie, messageSecours;
     int nbCopies = -1;               // -1 : à compter
+    std::vector<SuccesJeu> succes;
+    int langueSucces = -1;           // -1 : succès à relire
+    std::string messageRapport;
     std::string fatale;
     double gb = -1;
     ImVec2 zoneMin[2], zoneMax[2];   // zones de dépôt « Jeu » et « Mise à jour » (coordonnées de la fenêtre)
@@ -574,7 +577,9 @@ struct App
             ensureTools(in);
             prepareGame(in, {});
             buildGame(in);
-            if (!garderCompilation) menage(in);
+            if (!garderCompilation)
+                try { menage(in); }   // le jeu est prêt : un fichier tenu par un antivirus n'est pas un échec
+                catch (const std::exception& e) { journal(std::string("ménage incomplet : ") + e.what()); }
             else journal("ménage : fichiers de compilation gardés (case cochée)");
         });
     }
@@ -831,7 +836,7 @@ struct App
         ImDrawList* dl = ImGui::GetBackgroundDrawList();
         ImVec2 sz = ImGui::GetIO().DisplaySize;
         // Illustration du jeu (copie du joueur) telle quelle à l'accueil et aux réglages ; ailleurs, fond uni
-        if (fond.tex && (ecran == Ecran::Jouer || ecran == Ecran::Reglages || ecran == Ecran::Installation))
+        if (fond.tex && (ecran == Ecran::Jouer || ecran == Ecran::Reglages || ecran == Ecran::Installation || ecran == Ecran::Succes))
         {
             float k = std::max(sz.x / fond.w, sz.y / fond.h), w = fond.w * k, h = fond.h * k;
             dl->AddImage(ImTextureRef(ImTextureID(intptr_t(fond.tex))), { 0, 0 }, { w, h });
@@ -1390,6 +1395,8 @@ struct App
         ouiNon("##perfs", &c.afficherPerfs);
         ligneReglage(tr(T_NotifSucces), tr(T_NotifSuccesAide));
         ouiNon("##succes", &c.notificationsSucces);
+        ligneReglage(tr(T_MenuMods), tr(T_MenuModsAide));
+        ouiNon("##mods", &c.menuMods);
         if (parRecompLauncher() || !c.passerParLanceur)   // sans effet ailleurs
         {
             ligneReglage(tr(T_ParLanceur), tr(T_ParLanceurAide));
@@ -1652,22 +1659,86 @@ struct App
         nbCopies = int(copies.size());
     }
 
+    void chargerSucces()
+    {
+        const int l = cfg::LangueXbox(c.langue, cfg::LangueSysteme());
+        if (langueSucces != l) succes = succesJeu(in.G / "patched" / "image.bin", data / "succes.txt", l), langueSucces = l;
+    }
+
+    void ecranSucces()
+    {
+        const ImVec2 sz = tailleFenetre();
+        const float l = S(600), h = S(640);
+        debutCarte("succes", { sz.x - l - S(56), (sz.y - h) * 0.5f }, { l, h });
+        titre(tr(T_Succes), 40);
+        ImGui::BeginChild("liste", { 0, h - S(34 + 52 + 34 + 52) }, ImGuiChildFlags_NavFlattened);
+        for (auto& s : succes)
+        {
+            icone(s.obtenu ? Icone::Ok : Icone::Attente);
+            ImGui::BeginGroup();
+            texteCouleur(s.obtenu ? kTexte : kTexteDoux, s.titre.c_str(), g_semibold, 18);
+            texteDoux(s.description.c_str(), 15);
+            ImGui::EndGroup();
+            ImGui::Dummy({ 0, S(4) });
+        }
+        if (manetteActive)   // la liste n'a rien à choisir : elle défile au stick ou à la croix
+        {
+            const float v = float(ImGui::IsKeyDown(ImGuiKey_GamepadDpadDown) || ImGui::IsKeyDown(ImGuiKey_GamepadLStickDown)) -
+                            float(ImGui::IsKeyDown(ImGuiKey_GamepadDpadUp) || ImGui::IsKeyDown(ImGuiKey_GamepadLStickUp));
+            if (v != 0) ImGui::SetScrollY(ImGui::GetScrollY() + v * S(600) * ImGui::GetIO().DeltaTime);
+        }
+        ImGui::EndChild();
+        if (manetteActive)
+        {
+            ImGui::SetCursorPos({ S(40), h - S(34 + 30) });
+            pastille("B", tr(T_Retour), kRouge);
+            ImGui::Dummy({ 0, 0 });
+            if (toucheManette(ImGuiKey_GamepadFaceRight)) ecran = Ecran::Jouer;
+        }
+        else if (piedCarte(tr(T_Retour), nullptr) == 1) ecran = Ecran::Jouer;
+        finCarte();
+    }
+
+    void preparerRapport()
+    {
+        try
+        {
+            { std::lock_guard l(g_t.m); if (g_t.journal) std::fflush(g_t.journal); }
+            const fs::path r = data / "rapport-de-bug.txt";
+#ifdef _WIN32
+            const wchar_t* h = _wgetenv(L"USERPROFILE");   // large : nom d'utilisateur dans un autre alphabet
+            const std::string os = ", Windows";
+#else
+            const char* h = std::getenv("HOME");
+            const std::string os = ", Linux";
+#endif
+            ecrireRapport(r, "WakfuRecomp, outils " + in.id + os, { data / "config.toml", data / "journal.log", data / "journal.1.log", journalPath },
+                          h ? u8(fs::path(h)) : "");
+            messageRapport = fmt(tr(T_RapportPret), "rapport-de-bug.txt");
+            ouvrir(data);
+        }
+        catch (const std::exception& e) { messageRapport = fmt(tr(T_ErrRapport), e.what()); }
+    }
+
     void ecranJouer()
     {
         const ImVec2 sz = tailleFenetre();
-        const float l = S(458), h = S(596);
+        const float l = S(458), h = S(660);
+        chargerSucces();
         debutCarte("jouer", { sz.x - l - S(56), (sz.y - h) * 0.5f }, { l, h });
         if (nbCopies < 0) copiesSauvegardes();
         titre("Islands of Wakfu", 44);
         texteDoux(tr(T_SousTitreJeu), 17);
         ImGui::Dummy({ 0, S(22) });
-        if (entree(tr(T_Jouer), nullptr, true)) { nbCopies = -1; jouer(); }
+        if (entree(tr(T_Jouer), nullptr, true)) { nbCopies = -1; langueSucces = -1; jouer(); }
         const std::string cadence = c.cadence > 0 ? fmt(tr(T_EtatIps), c.cadence) : std::string(tr(c.cadence ? T_CadenceEcran : T_Illimitee));
         const std::string etatReglages = cadence + ", " + fmt("%gp", 720 * c.renderScale);
         if (entree(tr(T_Reglages), etatReglages.c_str())) { chargerReglages(); retourReglages = Ecran::Jouer; ecran = Ecran::Reglages; changerOnglet(0); }
         const std::string etatCopies = !messageSecours.empty() ? messageSecours : nbCopies ? fmt(tr(nbCopies > 1 ? T_EtatCopies : T_EtatCopie), nbCopies) : std::string(tr(T_EtatSansCopie));
         if (entree(tr(T_Sauvegardes), etatCopies.c_str())) { copiesSauvegardes(); if (!copies.empty()) confirmerRestauration = true; }
-        if (entree(tr(T_EtapeInstallation), tr(aJour ? T_EtatAJour : T_EtatARecompiler))) ecran = Ecran::Installation;
+        const int obtenus = int(std::count_if(succes.begin(), succes.end(), [](const SuccesJeu& s) { return s.obtenu; }));
+        if (!succes.empty() && entree(tr(T_Succes), fmt(tr(T_EtatSucces), obtenus, int(succes.size())).c_str())) ecran = Ecran::Succes;
+        if (entree(tr(T_EtapeInstallation), tr(aJour ? T_EtatAJour : T_EtatARecompiler))) ecran = Ecran::Installation, messageRapport.clear();
         if (!messageJeu.empty())
         {
             icone(Icone::Erreur);
@@ -1701,8 +1772,10 @@ struct App
         std::error_code ec;
         const fs::path j = data / "journal.log";
         if (fs::exists(j, ec) && bouton(tr(T_VoirJournalJeu), false, t)) ouvrir(j);
+        if (bouton(tr(T_Rapport), false, t)) preparerRapport();
         if (bouton(tr(T_Desinstaller), false, t)) preparerDesinstallation();
         ImGui::Dummy({ 0, S(10) });
+        if (!messageRapport.empty()) texteCouleur(kTexte, messageRapport.c_str(), nullptr, 16);
         texteDoux(fmt(tr(T_Donnees), cheminWin(data).c_str()).c_str(), 16);
         if (manetteActive)
         {
@@ -1950,7 +2023,7 @@ struct App
         ImGui::Begin("racine", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                                         ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus);
         ImGui::PopStyleVar();
-        if (ecran != Ecran::Jouer && ecran != Ecran::Reglages && ecran != Ecran::Installation) entete();
+        if (ecran != Ecran::Jouer && ecran != Ecran::Reglages && ecran != Ecran::Installation && ecran != Ecran::Succes) entete();
         if (ecran == Ecran::Accueil || ecran == Ecran::Choix || ecran == Ecran::Verification || ecran == Ecran::Progression) etapes();
         switch (ecran)
         {
@@ -1965,6 +2038,7 @@ struct App
         case Ecran::Anciennes: ecranAnciennes(); break;
         case Ecran::Desinstaller: ecranDesinstaller(); break;
         case Ecran::Desinstalle: ecranDesinstalle(); break;
+        case Ecran::Succes: ecranSucces(); break;
         }
         if (popup("recomp", tr(T_ConfirmRecompTitre), tr(T_ConfirmRecomp), tr(T_Recompiler), &confirmerRecompilation, true)) construire(true);
         if (popup("sauvegardes", tr(T_ConfirmSauvTitre), tr(T_ConfirmSauv), tr(T_Supprimer), &confirmerSauvegardes)) { effacerSauvegardes = true; listerDesinstallation(); }
@@ -2010,8 +2084,15 @@ struct App
                 g_t.avantJournal.clear();
             }
             data = dataDir(in.D);
-            if (!fs::exists(raccourciMenu()))   // entrée de menu (Démarrer / applications)
-                try { creerRaccourci(raccourciMenu(), in); journal("entrée de menu : " + u8(raccourciMenu())); }
+            // Entrée de menu (créée si absente) et icône du bureau : réécrites, l'exe change de nom ou de dossier à chaque version
+            for (const bool bureau : { false, true })
+                try
+                {
+                    const fs::path l = bureau ? raccourciBureau() : raccourciMenu();
+                    const bool present = fs::exists(l);
+                    if (present ? !parRecompLauncher() : !bureau) creerRaccourci(l, in);
+                    if (!present && !bureau) journal("entrée de menu : " + u8(l));
+                }
                 catch (const std::exception& e) { journal(std::string("ERREUR : ") + e.what()); }
             chargerReglages();
             aJour = isUpToDate(in);
@@ -2038,10 +2119,10 @@ struct App
 
     void demarrer()
     {
-        try { anciennes = anciennesInstallations(); }
-        catch (const std::exception& e) { journal(std::string("anciennes installations : ") + e.what()); }
         std::error_code ec;
-        if (!anciennes.empty() && !fs::exists(defaultWorkDir() / ".anciennes-vues", ec))   // proposées une fois
+        try { if (!fs::exists(defaultWorkDir() / ".anciennes-vues", ec)) anciennes = anciennesInstallations(); }   // proposées une fois
+        catch (const std::exception& e) { journal(std::string("anciennes installations : ") + e.what()); }
+        if (!anciennes.empty())
         {
             for (auto& a : anciennes) journal(fmt("ancienne installation : %s (%.1f Go)", u8(a.dossier).c_str(), a.taille / 1073741824.0));
             ecran = Ecran::Anciennes;
@@ -2185,6 +2266,8 @@ struct App
         pas.push_back({ "16b-reglages-manette", [this] { ongletForce = 4; attenteTouche = -1; c.pad["a"] = "b"; c.pad["y"] = "aucun"; attenteBouton = 4; }, aucun });
         pas.push_back({ "17-jouer", [this] { ongletForce = -1; attenteTouche = -1; attenteBouton = -1; c.keys.clear(); c.pad.clear(); ecran = Ecran::Jouer; }, aucun });
         pas.push_back({ "18-jouer-plantage", [this] { codeJeu = 6; finJeu(); }, aucun });
+        pas.push_back({ "18b-succes", [this] { messageJeu.clear(); ecran = Ecran::Succes; }, aucun });
+        pas.push_back({ "18c-installation", [this] { ecran = Ecran::Installation; messageRapport = fmt(tr(T_RapportPret), "rapport-de-bug.txt"); }, aucun });
         pas.push_back({ "19-confirmer-recompilation", [this] { messageJeu.clear(); confirmerRecompilation = true; }, aucun });
         pas.push_back({ "21-verification-cases", [this] {   // état simulé : vérification réussie (cases ménage / bureau)
             confirmerRecompilation = false; ecran = Ecran::Verification; job = Job::Aucun;

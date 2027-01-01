@@ -3,6 +3,19 @@
 Main changes of each version. The full notes and the downloads are on the
 [releases page](https://github.com/Omeynu/wakfu-recomp/releases). Versions follow [SemVer](https://semver.org/).
 
+## [1.0.4] - 2027-01-01
+
+- New mod menu in game: cheats, level select, effects and your own mods. Off by default, see [the guide](docs/mods.md).
+- The launcher lists the 12 achievements and prepares a bug report to attach, without your user name.
+- The game pauses when player 1's controller is unplugged.
+- Much less CPU use: the game no longer keeps a whole core busy while it waits for the graphics card.
+- A full disk or a power cut while saving no longer destroys the previous save.
+- V-Sync with a frame rate above the screen's no longer adds about half a second of input lag.
+- Playing after an update without recompiling no longer fails to start.
+- Shortcuts follow the program when its name or folder changes. Recompiling retries graphics that failed before.
+- Sound starts when an audio device is plugged in during the game.
+- Linux: only one launcher can be open at a time.
+
 ## [1.0.3] - 2026-12-28
 
 - Exit Game in the main menu closes the game.
@@ -68,6 +81,7 @@ Main changes of each version. The full notes and the downloads are on the
 
 - First public version.
 
+[1.0.4]: https://github.com/Omeynu/wakfu-recomp/releases/tag/v1.0.4
 [1.0.3]: https://github.com/Omeynu/wakfu-recomp/releases/tag/v1.0.3
 [1.0.2]: https://github.com/Omeynu/wakfu-recomp/releases/tag/v1.0.2
 [1.0.1]: https://github.com/Omeynu/wakfu-recomp/releases/tag/v1.0.1

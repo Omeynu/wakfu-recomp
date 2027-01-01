@@ -16,6 +16,7 @@
 #include <csignal>
 #include <fcntl.h>
 #include <dlfcn.h>
+#include <sys/file.h>
 #include <sys/prctl.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -552,6 +553,11 @@ void openWorkDir(Install& in, fs::path D)
             throw Error("le dossier " + u8(D) + " n'est pas vide et n'a pas été créé par WakfuRecomp : choisir un dossier vide avec --dossier");
         std::ofstream(D / ".wakfurecomp").close();
     }
+#ifndef _WIN32
+    // un seul lanceur à la fois (Windows : mutex de guiMain) ; verrou rendu à la fin du processus
+    static const int verrou = open((D / ".verrou").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (verrou >= 0 && flock(verrou, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK) throw Error("WakfuRecomp est déjà ouvert");
+#endif
     in.D = D;
     in.W = D / "work";
     in.G = in.W / "game";
@@ -573,8 +579,7 @@ fs::path dataDir(const fs::path& D)
     std::error_code ec;
     if (!a.empty() && !fs::exists(target) && fs::is_directory(D / "userdata") && !fs::is_empty(D / "userdata", ec))
     {
-        fs::copy(D / "userdata", target, fs::copy_options::recursive, ec);
-        if (ec) throw Error("copie de " + u8(D / "userdata") + " vers " + u8(target) + " : " + ec.message());
+        copierDonnees(D / "userdata", target);
         say("Données copiées vers %s (l'ancien dossier est conservé)\n", u8(target).c_str());
     }
     fs::create_directories(target);
@@ -709,7 +714,7 @@ std::vector<wk::config::GpuVu> gpusVulkan()
 {
     std::vector<wk::config::GpuVu> r;
 #ifdef _WIN32
-    HMODULE m = LoadLibraryW(L"vulkan-1.dll");
+    HMODULE m = LoadLibraryExW(L"vulkan-1.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);   // jamais une DLL posée à côté de l'exe
     struct Fermer { HMODULE m; ~Fermer() { if (m) FreeLibrary(m); } } fermer{ m };
     auto gipa = m ? reinterpret_cast<PFN_vkGetInstanceProcAddr>(reinterpret_cast<void*>(GetProcAddress(m, "vkGetInstanceProcAddr"))) : nullptr;
 #else
@@ -768,12 +773,15 @@ wk::config::Config journalGpu(const fs::path& data)
     return c;
 }
 
-int launchGame(const Install& in)
+int launchGame(const Install& recu)
 {
+    Install in = recu;
+    in.T = outilsNatifs(in.D, in.T);
     const fs::path& D = in.D, g = D / "work" / "game";
     const fs::path data = dataDir(D);
     const bool console = journalGpu(data).console;
-    natifShaders(in);   // conteneurs déposés par le jeu au lancement précédent
+    try { natifShaders(in); }   // conteneurs déposés par le jeu au lancement précédent ; un échec n'empêche pas de jouer
+    catch (const std::exception& e) { say("[natif] shaders : %s\n", e.what()); }
     const fs::path N = in.T / "natif";   // outils pour traduire au vol les shaders créés par le jeu (gardés par menage)
 #ifdef _WIN32
     SetEnvironmentVariableW(L"WAKFU_NATIF_SPIRV", w(D / "spirv").c_str());
@@ -1055,6 +1063,7 @@ void buildGame(Install& in)
     // 5. Installation : jeu, shaders du jeu en SPIR-V
     etape(EtInstallation);
     fs::copy_file(exe(build / "wakfu"), exe(D / "wakfu"), fs::copy_options::overwrite_existing);
+    supprimerDans(D, D / "spirv" / "echecs");   // retentés : l'échec venait peut-être du disque plein ou d'un antivirus
     natifShaders(in);
 #ifdef _WIN32
     std::ofstream(D / "jouer.cmd", std::ios::binary)

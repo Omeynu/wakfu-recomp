@@ -1,5 +1,5 @@
 # Lanceur WakfuRecomp (Windows : WakfuRecomp.exe, packaging/windows/build-installer.sh ; Linux : WakfuRecomp,
-# packaging/linux/build-paquet.sh). Tests : test_gen_imports (comparé à runtime/tools/gen_imports.py), test_suppression, test_migration, test_secours.
+# packaging/linux/build-paquet.sh). Tests : test_gen_imports (comparé à runtime/tools/gen_imports.py), test_suppression, test_migration, test_secours, test_rapport.
 # Lanceur : -Dzstd_DIR (bibliothèque statique), -DIMGUI_DIR (Dear ImGui),
 #           -DXENONRECOMP_DIR (TinySHA1, toml++ et xxHash de ses sous-modules) ; Windows : -DSDL3_DIR (statique),
 #           Linux : SDL3 et zlib du système, Clang (#embed).
@@ -11,6 +11,8 @@ add_executable(test_suppression test_suppression.cpp suppression.cpp)
 target_include_directories(test_suppression PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../wakfu-prepare)   # xiso.h (constantes)
 add_executable(test_migration test_migration.cpp suppression.cpp)
 target_include_directories(test_migration PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../wakfu-prepare)
+add_executable(test_rapport test_rapport.cpp rapport.cpp suppression.cpp)
+target_include_directories(test_rapport PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../wakfu-prepare)
 add_executable(test_textes test_textes.cpp textes.cpp)
 add_executable(test_secours test_secours.cpp suppression.cpp)
 target_include_directories(test_secours PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../wakfu-prepare)
@@ -22,7 +24,7 @@ if(NOT IMGUI_DIR)
 endif()
 find_package(zstd CONFIG REQUIRED)
 set(R ${CMAKE_CURRENT_SOURCE_DIR}/../..)
-set(SOURCES main.cpp gen_imports.cpp lanceur.cpp suppression.cpp textes.cpp verif.cpp
+set(SOURCES main.cpp gen_imports.cpp lanceur.cpp rapport.cpp suppression.cpp textes.cpp verif.cpp
     ../wakfu-prepare/common.cpp ../wakfu-prepare/stfs.cpp ../wakfu-prepare/xiso.cpp ${R}/runtime/src/config.cpp ${R}/runtime/src/png.cpp
     ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_tables.cpp ${IMGUI_DIR}/imgui_widgets.cpp
     ${IMGUI_DIR}/backends/imgui_impl_sdl3.cpp ${IMGUI_DIR}/backends/imgui_impl_sdlrenderer3.cpp)

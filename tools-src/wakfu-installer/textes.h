@@ -54,6 +54,8 @@ enum Texte {
     // Remappage de la manette
     T_OngletManette, T_ManetteAide, T_AppuyerBouton, T_BoutonDefaut, T_ReinitialiserManette, T_AucunBouton,
     T_Icones, T_IconesAide, T_IconesAuto,
+    // Succès, rapport de bug
+    T_Succes, T_EtatSucces, T_Rapport, T_RapportPret, T_ErrRapport, T_MenuMods, T_MenuModsAide,
     NbTextes
 };
 

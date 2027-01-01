@@ -137,8 +137,6 @@ NATIF_SEUL(821BA740, kResolve, wk::natif::Resoudre(ctx.r4.u32, ctx.r5.u32, ctx.r
                                                      ctx.r10.u32, float(ctx.f1.f64), wk::Ld32(ctx.r1.u32 + 92)))
 NATIF_AVANT(821B57F8, kSetRT, wk::natif::CibleCouleur(ctx.r4.u32, ctx.r5.u32))   // l'alias 821B5E20 du jeu y saute (b)
 NATIF_AVANT(821B5B48, kSetDS, wk::natif::CibleProfondeur(ctx.r4.u32))
-NATIF_AVANT(821AC6D0, kSetVS, wk::natif::ShaderVu(ctx.r4.u32, false))
-NATIF_AVANT(821AC510, kSetPS, wk::natif::ShaderVu(ctx.r4.u32, true))
 // ClearF (dev, flags, rect, couleur vec4*, f1 Z, r8 stencil) : cœur de Clear (par rectangle) et de BeginTiling
 PPC_FUNC_IMPL(__imp__sub_821B6F68);
 PPC_FUNC(sub_821B6F68) { wk::natif::Effacer(ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, float(ctx.f1.f64), ctx.r8.u32); }
@@ -171,11 +169,11 @@ OMBRE(821B1E88, kDrawIdxUP)
 OMBRE(821BA740, kResolve)
 OMBRE(821B57F8, kSetRT)        // l'alias 821B5E20 du jeu y saute (b)
 OMBRE(821B5B48, kSetDS)
-OMBRE(821AC6D0, kSetVS)
-OMBRE(821AC510, kSetPS)
 OMBRE(821AA2D8, kCreateTex)
 OMBRE(821AA3F8, kCreateSurf)
 #endif
+OMBRE(821AC6D0, kSetVS)
+OMBRE(821AC510, kSetPS)
 OMBRE(821B7090, kClear)
 OMBRE(821AA658, kSetTex)
 OMBRE(821B4EB8, kSetStream)

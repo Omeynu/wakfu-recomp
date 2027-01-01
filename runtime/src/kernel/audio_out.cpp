@@ -60,10 +60,11 @@ void Rappel(void*, SDL_AudioStream* flux, int octets, int) {
 }  // namespace
 
 bool Open() {
-    // Statique locale (initialisation unique, thread-safe) plutôt que std::call_once, introuvable sous MinGW + Clang.
-    static const bool opened = [] {
-        if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-            fprintf(stderr, "[audio] SDL : %s (pas de son)\n", SDL_GetError());
+    // Fil du son seul ; rappelée tant qu'aucune sortie n'existe (casque branché en cours de partie)
+    static bool dit = false;   // un seul message
+    static const auto ouvrir = [] {
+        if (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+            if (!dit) fprintf(stderr, "[audio] SDL : %s (pas de son)\n", SDL_GetError());
             return false;
         }
         const SDL_AudioSpec want{SDL_AUDIO_F32, 2, kRate};
@@ -73,7 +74,7 @@ bool Open() {
         // Conversion éventuelle (fréquence, format) assurée par SDL : la file reste en 48 kHz stéréo flottant.
         g_device = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &want, Rappel, nullptr);
         if (!g_device) {
-            fprintf(stderr, "[audio] périphérique : %s (pas de son)\n", SDL_GetError());
+            if (!dit) fprintf(stderr, "[audio] périphérique : %s (pas de son)\n", SDL_GetError());
             return false;
         }
         SDL_AudioSpec have{};
@@ -82,8 +83,8 @@ bool Open() {
         fprintf(stderr, "[audio] sortie %s, %d Hz, %d échantillons par appel\n", SDL_GetCurrentAudioDriver(), have.freq, trames);
         SDL_ResumeAudioStreamDevice(g_device);
         return true;
-    }();
-    (void)opened;
+    };
+    if (!g_device) dit = !ouvrir();
     return g_device != nullptr;
 }
 

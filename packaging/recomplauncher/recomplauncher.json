@@ -225,6 +225,17 @@
       "defaults": { "confort/passer_logos": "false" }
     },
     {
+      "id": "mod_menu",
+      "group": "Sound and comfort",
+      "label": "Mod menu",
+      "help": "Cheats, levels, effects and your own mods, in game: F1, or LB + RB + START. Achievements are off while a cheat or a mod is used.",
+      "choices": [
+        { "label": "Off", "set": { "mods/menu": "false" } },
+        { "label": "On", "set": { "mods/menu": "true" } }
+      ],
+      "defaults": { "mods/menu": "false" }
+    },
+    {
       "id": "rumble",
       "group": "Sound and comfort",
       "label": "Controller rumble",

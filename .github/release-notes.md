@@ -1,26 +1,19 @@
-## What's new in v1.0.3
+## What's new in v1.0.4
 
-- **Exit Game** in the main menu now closes the game. It used to show an unlock screen that did nothing.
-- **Screenshots (F12) take several times less space**, with the same quality.
-- **RecompLauncher:** controller rumble is now a strength, as in the game's own launcher.
+- **Mod menu in game:** cheats, level select, effects and your own mods, with F1 or LB + RB + START. It is off by default: turn it on in
+  the launcher. Achievements are off while a cheat or a mod is used, and your saves are backed up first.
+  [How to use it and make mods](https://github.com/Omeynu/wakfu-recomp/blob/main/docs/mods.md)
+- **Much less CPU use.** The game kept a whole core busy while it waited for the graphics card. On the test PC (Linux, Radeon RX 6700, one
+  run each), total use went from 149 % to 88 % of one core, still at 60 fps.
+- **Launcher:** list of the 12 achievements, and a button that prepares a bug report. Nothing is sent, and your user name is hidden.
+- **Controller unplugged:** the game pauses.
+- **Safer saves:** a full disk or a power cut while saving no longer destroys the previous save.
+- **V-Sync:** no more input lag of about half a second when the chosen frame rate is above the screen's.
+- **After an update**, Play works even if you have not recompiled yet, and shortcuts follow the new program.
+- Sound starts when an audio device is plugged in during the game. Linux: only one launcher at a time.
 
-The first start after this update recompiles the game.
-
-### Since v1.0.0
-
-- **RecompLauncher cloud saves:** a save is no longer "too big for the cloud". Only your saves, achievements and settings are sent, not
-  screenshots, logs and backups. Cloud saves made before still restore.
-
-- **Long sessions no longer run out of memory.** Memory that the game gave back was never reused, on the PC or on the graphics card:
-  after enough areas or reloads, the game stopped.
-- **RecompLauncher on Windows:** Easy Setup no longer comes back after the game was set up.
-- **RecompLauncher:** Play now opens the game's own launcher first. One setting starts the game right away instead.
-- **The launcher always comes back** when the game fails to start. It could stay hidden.
-- **Save backups** are only made when a save changed, so older ones are kept longer.
-- **Sleep:** the game no longer speeds up when the PC wakes up.
-- **Sharp picture when Windows scaling is above 100 %**, and the mouse pointer is hidden over the game.
-- **Clear message** when the graphics driver stops responding, instead of a frozen picture.
-- Windows user names in any alphabet are supported, and player names follow the game's language.
+The first start after this update asks you to recompile the game. Known limit: tested on Linux and under Wine, not yet on many real
+Windows PCs; please [report](https://github.com/Omeynu/wakfu-recomp/issues/new/choose) what you see.
 
 **No game files are included.** You need your own copy of Islands of Wakfu (XBLA, title `584109AA`) and its title update 2.
 

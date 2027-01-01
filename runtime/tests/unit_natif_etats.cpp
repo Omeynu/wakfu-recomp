@@ -1,5 +1,6 @@
 // Traduction des états D3D 360 -> Vulkan du rendu natif (B3) : valeurs attendues tirées de l'énumération D3D9.
 #include <cstdio>
+#include "natif/cache_pipelines.h"
 #include "natif/etats.h"
 
 static int g_fail = 0;
@@ -80,6 +81,27 @@ int main() {
     VERIFIE(e.testAlpha && e.fonctionAlpha == VK_COMPARE_OP_GREATER && e.alphaVersCouverture);
     r.modeControl = 1;
     VERIFIE(TraduireEtat(r, true).cull == VK_CULL_MODE_FRONT_BIT && TraduireEtat(r, true).face == VK_FRONT_FACE_COUNTER_CLOCKWISE);
+
+    // Cache de pipelines : aller-retour ; fichier abîmé, tronqué ou d'un autre pilote ignoré
+    {
+        namespace fs = std::filesystem;
+        const std::string c = (fs::temp_directory_path() / "wakfu_unit_pipelines.cache").string();
+        VkPhysicalDeviceProperties gpu{};
+        gpu.vendorID = 0x1002, gpu.deviceID = 7;
+        VkPipelineCacheHeaderVersionOne h{sizeof h, VK_PIPELINE_CACHE_HEADER_VERSION_ONE, 0x1002, 7, {}};
+        std::vector<uint8_t> b(sizeof h + 100, 5);
+        memcpy(b.data(), &h, sizeof h);
+        VERIFIE(EcrireCachePipelines(c, b) && LireCachePipelines(c, gpu) == b);
+        gpu.pipelineCacheUUID[3] = 1;
+        VERIFIE(LireCachePipelines(c, gpu).empty());
+        gpu.pipelineCacheUUID[3] = 0;
+        { std::fstream f(c, std::ios::binary | std::ios::in | std::ios::out); f.seekp(60); f.put(9); }
+        VERIFIE(LireCachePipelines(c, gpu).empty());
+        fs::resize_file(c, 20);
+        VERIFIE(LireCachePipelines(c, gpu).empty());
+        fs::remove(c);
+        VERIFIE(LireCachePipelines(c, gpu).empty());
+    }
 
     if (g_fail) { fprintf(stderr, "%d échec(s)\n", g_fail); return 1; }
     printf("unit_natif_etats : ok\n");

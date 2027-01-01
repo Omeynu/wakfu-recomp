@@ -227,6 +227,10 @@ int main() {
     Expect("cadence lue", Parse("[video]\ncadence = 144\n", &err).cadence == 144 && err.empty());
     err.clear();
     Expect("cadence illimitée", Parse("[video]\ncadence = 0\n", &err).cadence == 0 && err.empty());
+    Expect("cadence retenue", CadenceRetenue(kCadenceEcran, false, 143.98f) == 144 && CadenceRetenue(kCadenceEcran, false, 0) == 60);
+    Expect("cadence sans vsync", CadenceRetenue(240, false, 60) == 240 && CadenceRetenue(0, false, 60) == 0);
+    Expect("cadence avec vsync", CadenceRetenue(120, true, 59.94f) == 60 && CadenceRetenue(0, true, 144) == 144 &&
+                                 CadenceRetenue(120, true, 144) == 120 && CadenceRetenue(120, true, 0) == 120);
     Expect("cadence écran", Parse("[video]\ncadence = \"ecran\"\n", &err).cadence == kCadenceEcran && err.empty());
     { Config e; e.cadence = kCadenceEcran; Expect("cadence écran, aller-retour", Parse(Serialize(e), &err).cadence == kCadenceEcran && err.empty()); }
     Expect("cadence invalide", Parse("[video]\ncadence = 30\n", &err).cadence == 60 &&
@@ -248,6 +252,8 @@ int main() {
     err.clear();
     Expect("notifications_succes défaut", d.notificationsSucces);
     Expect("passer_par_lanceur défaut", d.passerParLanceur);
+    Expect("menu de mods défaut", !d.menuMods);
+    { Config m; m.menuMods = true; Expect("menu de mods aller-retour", Parse(Serialize(m), &err).menuMods && err.empty()); }
     t = d, t.passerParLanceur = false;
     Expect("passer_par_lanceur aller-retour", !Parse(Serialize(t), &err).passerParLanceur && err.empty());
     Expect("notifications_succes lu", !Parse("[confort]\nnotifications_succes = false\n", &err).notificationsSucces && err.empty());
